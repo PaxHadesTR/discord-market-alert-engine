@@ -33,7 +33,6 @@
 - [x] Optional dual-proxy network resilience stack: `spoof-dpi` primary + hardened `warp` backup (`device_cgroup_rules`, `WARP_ENABLE_NAT=1`, `ip_forward`, tunnel healthcheck) + `autoheal` sidecar + full transport/DPI error failover (`docker-compose.yml`, `app/main.py`, `app/routes/health.py`)
 - [x] Full adversarial test suite: 150 automated unit & integration tests (100% GREEN)
 - [x] Comprehensive documentation (`README.md`, `.env.example`, `DASHBOARD.md`, `DECISIONS.md`, `ASSUMPTIONS.md`)
-
 - [x] Open-source release prep: English/Turkish READMEs, disclaimer, neutral branding, CONTRIBUTING/SECURITY, issue forms, opt-in `proxy` compose profile
 - [x] `v1.0.0` public release
 
