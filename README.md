@@ -1,13 +1,13 @@
 # Autonomous Market Price Alert & Discord Bot Engine
 
-🌐 **Language / Dil:** 🇬🇧 English | [🇹🇷 Türkçe](README.tr.md)
+[🇹🇷 Türkçe Dokümantasyon](README.tr.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg)](https://fastapi.tiangolo.com/)
 [![Tests](https://img.shields.io/badge/tests-150%20passed-brightgreen.svg)](tests/)
 
-A high-performance, self-hosted price monitoring and notification service that gets around TradingView's free-plan alert limit and runs 24/7 on your own infrastructure.
+An independent, self-hosted alternative to TradingView alerts: a high-performance price monitoring and notification service that runs 24/7 on your own infrastructure.
 
 Run your own alert service on **Coolify** or Docker. Set alerts for **Crypto (Binance)**, **Borsa Istanbul (BIST)**, **US Equities**, **Forex** and **Commodities (Gold/Silver/Oil)** directly from **Discord** with Slash Commands, or route your **TradingView Webhooks** straight into Discord.
 
@@ -15,17 +15,16 @@ Run your own alert service on **Coolify** or Docker. Set alerts for **Crypto (Bi
 
 ## 📸 Screenshots
 
-<!--
-Put the images in docs/images/ and remove the comment markers around this block.
-Suggested: alert-set.gif (creating an alert), alert-triggered.png (triggered alert + buttons), alert-list.png (/alert list), price.png (/price)
+<!-- Screenshot placeholder: /alert set — creating an alert (suggested file: docs/images/alert-set.gif)
+<p align="center"><img src="docs/images/alert-set.gif" alt="Creating an alert with /alert set" width="600"></p>
+-->
 
-<p align="center">
-  <img src="docs/images/alert-set.gif" alt="Creating an alert with /alert set" width="600">
-</p>
+<!-- Screenshot placeholder: /watchlist show — watchlist overview (suggested file: docs/images/watchlist-show.png)
+<p align="center"><img src="docs/images/watchlist-show.png" alt="/watchlist show" width="600"></p>
+-->
 
-| Triggered alert | Alert list |
-| :---: | :---: |
-| ![Triggered alert](docs/images/alert-triggered.png) | ![Alert list](docs/images/alert-list.png) |
+<!-- Screenshot placeholder: triggered alert and the "🔄 Re-arm" modal (suggested file: docs/images/rearm-modal.gif)
+<p align="center"><img src="docs/images/rearm-modal.gif" alt="Triggered alert and Re-arm modal" width="600"></p>
 -->
 
 *Screenshots coming soon.*
@@ -34,8 +33,8 @@ Suggested: alert-set.gif (creating an alert), alert-triggered.png (triggered ale
 
 ## 🌟 Key Features
 
-1. **No More TradingView Plan Limits**
-   - Create and track an unlimited number of alerts on your own server instead of being capped by the free TradingView plan.
+1. **Unlimited Alerts on Your Own Server**
+   - The number of alerts is limited only by your own quota settings; create and track them on your own infrastructure.
 2. **Hybrid Real-Time Market Feeds**
    - **Binance WebSocket stream (`!miniTicker@arr`)**: millisecond-level live prices for every crypto pair (no API key required).
    - **Async Yahoo Finance poller**: 20-second live polling for non-crypto assets (BIST `.IS`, US stocks, forex `=X`, gold/oil futures `GC=F`, `BZ=F`, indices).
@@ -157,12 +156,12 @@ The **only required variable is `DISCORD_BOT_TOKEN`**. Paste this block into Coo
 # === REQUIRED (replace with your own bot token) ===
 DISCORD_BOT_TOKEN=your_bot_token_here
 
-# === PROXY & CONNECTION RESILIENCE (only needed where Discord is blocked, e.g. Turkey) ===
-# On an unrestricted EU/US VPS leave DISCORD_PROXY empty.
+# === PROXY & CONNECTION RESILIENCE (optional — see "Network Resilience & Dual Proxy Failover") ===
+# On an unrestricted network leave DISCORD_PROXY empty.
 # Primary SpoofDPI (tunnel-less) + Cloudflare WARP backup with automatic failover:
 DISCORD_PROXY=http://spoof-dpi:8080,http://warp:1080
-# 'false' recommended in Turkey (avoids pointless blocked direct SSL attempts).
-# On unrestricted VPSes set 'true' to fall back to a direct connection if the proxy dies.
+# 'false' recommended where direct connections fail (avoids pointless direct SSL attempts).
+# On unrestricted networks set 'true' to fall back to a direct connection if the proxy dies.
 DISCORD_PROXY_FALLBACK_DIRECT=false
 DISCORD_PROXY_FAILOVER_THRESHOLD=2
 
@@ -190,8 +189,8 @@ LOG_LEVEL=INFO
 | Variable | Required? | Purpose | Recommended |
 | :--- | :--- | :--- | :--- |
 | `DISCORD_BOT_TOKEN` | **Required** | Discord bot login token | *(your bot token)* |
-| `DISCORD_PROXY` | Recommended in Turkey | Outbound proxy (comma-separated list for failover) | `http://spoof-dpi:8080,http://warp:1080` *(TR)* / empty *(EU/US)* |
-| `DISCORD_PROXY_FALLBACK_DIRECT` | Optional | Try a direct connection when the proxy returns 503? | `false` *(TR)* / `true` *(EU/US)* |
+| `DISCORD_PROXY` | Optional | Outbound proxy (comma-separated list for failover) | `http://spoof-dpi:8080,http://warp:1080` *(restricted network)* / empty *(unrestricted)* |
+| `DISCORD_PROXY_FALLBACK_DIRECT` | Optional | Try a direct connection when the proxy returns 503? | `false` *(restricted network)* / `true` *(unrestricted)* |
 | `DISCORD_PROXY_FAILOVER_THRESHOLD` | Optional | Consecutive proxy errors before failover/fallback | `2` |
 | `MAX_ACTIVE_ALERTS` / `MAX_USER_ACTIVE_ALERTS` | Optional | System-wide and per-user active alert quota | `100` / `25` |
 | `ALERT_EXPIRY_DAYS` | Optional | Auto-cleanup age for untriggered alerts | `180` |
@@ -201,20 +200,85 @@ LOG_LEVEL=INFO
 | `WEBHOOK_SECRET` | **Optional** | Only for TradingView webhooks (if empty, the webhook stays locked and the bot works normally) | *(not needed without webhooks)* |
 | `DISCORD_WEBHOOK_URL` | **Optional** | Forward TradingView webhooks directly to a Discord webhook URL | *(can be empty)* |
 
----
+### 4. Network Resilience & Dual Proxy Failover (SpoofDPI + Cloudflare WARP)
 
-## 🛡️ Running Where Discord Is Blocked (e.g. Turkey)
+> **Optional configuration.** You only need this if the network your server runs on restricts connections to `discord.com`, or if you see DPI-related SSL connection errors (e.g. `SSLCertVerificationError`). On an unrestricted network leave `DISCORD_PROXY` empty and skip this section.
 
-In Turkey, Discord is blocked by ISPs using DPI, so connecting to `discord.com` from a Turkey-based server (or a local WSL/Docker setup) fails with `SSLCertVerificationError`.
+The bot supports an ordered failover list of outbound proxies for its Discord connection. The recommended setup is a free, VPN-less **dual-proxy failover** (`SpoofDPI` primary + `Cloudflare WARP` backup + `Autoheal`):
+- **Primary (`spoof-dpi`):** no VPN/UDP tunnel (~10 MB RAM, low latency, no tunnel drops). It fragments the TLS `ClientHello` packet to avoid DPI-related connection resets.
+- **Backup (`warp` + `autoheal`):** if the primary proxy starts failing, the bot switches to `http://warp:1080` **within 5 seconds**; `autoheal` restarts the `warp` container if it hangs.
 
-The project ships a free, VPN-less **dual-proxy failover** setup: **`SpoofDPI` (primary) + `Cloudflare WARP` (backup) + `Autoheal`**.
+#### With Coolify
+On your server's terminal (or inside WSL), start the `spoof-dpi`, hardened `warp` and `autoheal` containers on the `coolify` network:
+```bash
+# 1) Primary: SpoofDPI (tunnel-less HTTP proxy)
+docker rm -f spoof-dpi
+docker run -d \
+  --name spoof-dpi \
+  --restart always \
+  --network coolify \
+  --dns 1.1.1.1 \
+  --dns 8.8.8.8 \
+  ghcr.io/unmedius/spoof-dpi:latest
 
-- **Primary (`spoof-dpi`):** no VPN/UDP tunnel (~10 MB RAM, low latency, no tunnel drops). It only fragments the TLS `ClientHello` packet to get past SNI/DPI filtering.
-- **Backup (`warp` + `autoheal`):** if `spoof-dpi` starts failing, the bot switches to `http://warp:1080` **within 5 seconds**; `autoheal` restarts the `warp` container if it hangs.
+# 2) Backup: hardened Cloudflare WARP proxy (labelled for autoheal)
+docker rm -f warp
+docker run -d \
+  --name warp \
+  --restart always \
+  --network coolify \
+  --label autoheal=true \
+  --device-cgroup-rule='c 10:200 rwm' \
+  --cap-add NET_ADMIN \
+  --cap-add MKNOD \
+  --cap-add AUDIT_WRITE \
+  --sysctl net.ipv6.conf.all.disable_ipv6=0 \
+  --sysctl net.ipv4.conf.all.src_valid_mark=1 \
+  --sysctl net.ipv4.ip_forward=1 \
+  --sysctl net.ipv6.conf.all.forwarding=1 \
+  --dns 1.1.1.1 \
+  --dns 8.8.8.8 \
+  -e WARP_SLEEP=8 \
+  -e WARP_ENABLE_NAT=1 \
+  -v warp_data:/var/lib/cloudflare-warp \
+  --health-cmd="curl -fsS --max-time 5 -x http://127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace | grep -Eq 'warp=(on|plus)'" \
+  --health-interval=30s \
+  --health-timeout=10s \
+  --health-retries=3 \
+  --health-start-period=20s \
+  caomingjun/warp:latest
 
-With **Docker Compose**, all three services are already defined in `docker-compose.yml` — `docker compose up -d --build` is enough.
+# 3) Auto-recovery: restarts the warp container as soon as it turns unhealthy
+docker rm -f autoheal
+docker run -d \
+  --name autoheal \
+  --restart always \
+  -e AUTOHEAL_CONTAINER_LABEL=autoheal \
+  -e AUTOHEAL_INTERVAL=15 \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  willfarrell/autoheal:latest
+```
+*(Optional — to switch the WARP backup to the MASQUE protocol, run after ~10 s: `docker exec warp warp-cli tunnel protocol set MASQUE && docker exec warp warp-cli disconnect && docker exec warp warp-cli connect`)*
 
-With **Coolify**, start the containers on the `coolify` network and set `DISCORD_PROXY=http://spoof-dpi:8080,http://warp:1080`. The full commands and troubleshooting tips are in the [Turkish README](README.tr.md) (first section).
+Then add these to Coolify **Environment Variables**:
+```env
+DISCORD_PROXY=http://spoof-dpi:8080,http://warp:1080
+DISCORD_PROXY_FALLBACK_DIRECT=false
+DISCORD_PROXY_FAILOVER_THRESHOLD=2
+```
+After you **Restart** the container, the bot connects through `spoof-dpi` first and fails over to `warp` within 5 seconds on any drop/reset.
+
+> **💡 Tip (proxy tests & `503 Service Unavailable` checks):**
+> - SpoofDPI test (should return `HTTP/2 200`): `docker exec warp curl -sI --max-time 8 -x http://spoof-dpi:8080 https://discord.com/api/v10/gateway | head -n 1`
+> - WARP tunnel test (should print `warp=on` or `warp=plus`): `docker exec warp curl -s --max-time 8 -x http://127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace | grep warp=`
+> - If WARP locks up completely, reset it: `docker rm -f warp && docker volume rm warp_data`, then start it again with the `warp` command above.
+
+#### With Docker Compose
+`spoof-dpi`, `warp` and `autoheal` are already defined in the project's `docker-compose.yml`:
+```bash
+docker compose up -d --build
+```
+Once the containers are up, the bot connects to Discord through the dual-proxy failover (`http://spoof-dpi:8080,http://warp:1080`).
 
 ---
 
@@ -238,3 +302,13 @@ Covers authentication, the dual parser, the token-bucket rate limiter, SQLite op
 ## 📄 License
 
 This project is open source under the [MIT License](LICENSE).
+
+---
+
+## ⚠️ Disclaimer
+
+- This project is **not affiliated with, endorsed by, or sponsored by TradingView, Binance, Yahoo Finance, Borsa Istanbul (BIST) or Discord**. All trademarks and product names belong to their respective owners.
+- The software is intended for personal, self-hosted use and informational purposes only. **It is not investment advice.**
+- Price data comes from third-party sources (Binance public API, unofficial Yahoo Finance endpoints). The developer is not responsible for delays, errors or outages in that data, or for any decisions made based on it.
+- Each user who runs this software is responsible for complying with the terms of service of the services it connects to (Discord, Binance, Yahoo Finance, TradingView, Cloudflare) and with the laws and regulations that apply where they run it. The optional proxy configuration is provided for network resilience only.
+- The software is provided "as is", without warranty of any kind, as stated in the [MIT License](LICENSE).

@@ -21,7 +21,7 @@
 - [x] Discord Bot client with Slash Commands (`/alert set`, `/alert list`, `/alert clear`, `/alert delete`, `/price`, `/watchlist`, `/help`, `/stats`) and interactive views/modals (`app/bot/client.py`)
 - [x] RearmAlertModal enabling interactive target adjustments upon re-arming triggered alerts
 - [x] Dual-route TradingView alert delivery (fallback to Discord Bot when webhook URL is omitted)
-- [x] Cloudflare WARP proxy integration for Turkey ISP DPI bypass (`caomingjun/warp`)
+- [x] Optional Cloudflare WARP outbound proxy integration for restricted networks (`caomingjun/warp`)
 - [x] Integrated `warp` service definition in `docker-compose.yml`
 - [x] Production multi-stage `Dockerfile` and `docker-compose.yml` with persistent volume (`./data`)
 - [x] Resilient Discord Bot supervisor loop with exponential backoff (`5s -> 10s -> 30s -> 60s`) and atomic bot recreation (`app/main.py`)
@@ -30,7 +30,7 @@
 - [x] Alert notification delivery rollback (`reset_alert_to_active`) preventing lost alerts during bot reconnection cycles (`app/database/db.py`, `app/services/alert_engine.py`)
 - [x] Global slash command sync deduplication across reconnect loops preventing 200/day Discord rate limiting (`app/bot/client.py`)
 - [x] Fatal auth failure handling (`LoginFailure`, `PrivilegedIntentsRequired`) aborting supervisor loop to prevent Discord IP bans (`app/main.py`)
-- [x] Dual-proxy Turkey DPI bypass stack: `spoof-dpi` primary + hardened `warp` backup (`device_cgroup_rules`, `WARP_ENABLE_NAT=1`, `ip_forward`, tunnel healthcheck) + `autoheal` sidecar + full transport/DPI error failover (`docker-compose.yml`, `app/main.py`, `app/routes/health.py`)
+- [x] Optional dual-proxy network resilience stack: `spoof-dpi` primary + hardened `warp` backup (`device_cgroup_rules`, `WARP_ENABLE_NAT=1`, `ip_forward`, tunnel healthcheck) + `autoheal` sidecar + full transport/DPI error failover (`docker-compose.yml`, `app/main.py`, `app/routes/health.py`)
 - [x] Full adversarial test suite: 115 automated unit & integration tests (100% GREEN)
 - [x] Comprehensive documentation (`README.md`, `.env.example`, `DASHBOARD.md`, `DECISIONS.md`, `ASSUMPTIONS.md`)
 

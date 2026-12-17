@@ -29,7 +29,7 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Primary Zero-Tunnel DPI Bypass HTTP Proxy (Turkey / BTK SNI bypass, ~10MB RAM, no VPN drops)
+  # Optional primary outbound HTTP proxy for network resilience (tunnel-less, ~10MB RAM, no VPN drops)
   spoof-dpi:
     image: ghcr.io/unmedius/spoof-dpi:latest
     container_name: spoof_dpi
@@ -43,7 +43,7 @@ services:
         max-size: "5m"
         max-file: "2"
 
-  # Backup Cloudflare WARP Proxy Sidecar (Automatic failover if ISP tightens DPI rules)
+  # Optional backup Cloudflare WARP proxy sidecar (automatic failover if the primary proxy fails)
   warp:
     image: caomingjun/warp:latest
     container_name: warp_proxy

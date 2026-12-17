@@ -58,12 +58,12 @@
 
 ---
 
-## ADR-007: Outbound Proxy via Cloudflare WARP Sidecar for Turkey ISP DPI Bypass
+## ADR-007: Optional Outbound Proxy via Cloudflare WARP Sidecar for Network Resilience
 * **Date**: 2026-10-21
 * **Status**: ACCEPTED
-* **Context**: In Turkey, ISP-level DPI blocks on `discord.com` cause `SSLCertVerificationError` when connecting to Discord gateways.
+* **Context**: On some networks, DPI-related restrictions on `discord.com` cause `SSLCertVerificationError` when connecting to Discord gateways.
 * **Decision**: Add `caomingjun/warp` sidecar container in `docker-compose.yml` and provide standard `DISCORD_PROXY=http://warp:1080` parameter for Discord bot connection.
-* **Outcome**: Seamless Discord connectivity from Turkey servers without paying for external VPN services.
+* **Outcome**: Reliable Discord connectivity on restricted networks without paying for external VPN services.
 
 ---
 
@@ -115,7 +115,7 @@
 * **Status**: ACCEPTED
 * **Context**: In production, `caomingjun/warp` (`http://warp:1080`) returned repeated `ClientHttpProxyError: 503 Service Unavailable` when its internal `warp-svc` tunnel disconnected or lacked `/dev/net/tun` cgroup permissions, causing `/live` to fail with 503 while the supervisor looped blindly (even logging `step 5/4` due to unclamped backoff display) without exposing proxy failure diagnostics or attempting failover.
 * **Decision**:
-  1. *Dual-Proxy Turkey Bypass Stack (`docker-compose.yml`, `README.md`, `.env.example`)*: Add zero-tunnel `spoof-dpi` (`ghcr.io/unmedius/spoof-dpi:latest`) as primary proxy (`http://spoof-dpi:8080`) with hardened `caomingjun/warp` (`device_cgroup_rules: ['c 10:200 rwm']`, `WARP_SLEEP=8`, `WARP_ENABLE_NAT=1`, IP forwarding sysctls, tunnel `healthcheck` verifying `warp=(on|plus)`) as automatic backup (`http://warp:1080`) plus `willfarrell/autoheal` to auto-restart unhealthy WARP containers.
+  1. *Optional Dual-Proxy Network Resilience Stack (`docker-compose.yml`, `README.md`, `.env.example`)*: Add zero-tunnel `spoof-dpi` (`ghcr.io/unmedius/spoof-dpi:latest`) as primary proxy (`http://spoof-dpi:8080`) with hardened `caomingjun/warp` (`device_cgroup_rules: ['c 10:200 rwm']`, `WARP_SLEEP=8`, `WARP_ENABLE_NAT=1`, IP forwarding sysctls, tunnel `healthcheck` verifying `warp=(on|plus)`) as automatic backup (`http://warp:1080`) plus `willfarrell/autoheal` to auto-restart unhealthy WARP containers.
   2. *Multi-Proxy Failover & Direct Fallback (`app/config.py`, `app/bot/client.py`, `app/main.py`)*: Parse comma-separated `DISCORD_PROXY` failover lists, detect all proxy/transport/DPI failures (`ClientHttpProxyError`, `ServerDisconnectedError`, `ConnectionError`, `TimeoutError`, `ssl.SSLError`) in `is_proxy_connection_error`, rotate across backup proxies on failure, and optionally probe direct connection (`DISCORD_PROXY_FALLBACK_DIRECT`) after consecutive proxy failures — automatically returning to the configured proxy if direct is DPI-blocked.
   3. *Observability & Backoff Fix (`app/main.py`, `app/routes/health.py`)*: Clamp backoff step display (`step 4/4, attempt #N`), emit actionable WARP recovery hints, and surface `last_error`, `active_proxy`, and `proxy_failures` in `/live` and `/healthz`.
 * **Outcome**: Prevents proxy startup race conditions, eliminates silent 503 loops on both blocked and non-blocked hosts, and guards against configuration regressions via automated tests.

@@ -218,7 +218,7 @@ async def lifespan(app: FastAPI):
                 elif settings.DISCORD_PROXY_FALLBACK_DIRECT and consecutive_proxy_errors >= total_proxy_threshold:
                     selected_proxy = None
                     using_direct_fallback = True
-                    # Reset counter so if direct connection is blocked (e.g. Turkey DPI), next cycle returns to proxy
+                    # Reset counter so if direct connection is blocked (e.g. restricted network), next cycle returns to proxy
                     consecutive_proxy_errors = 0
                     logger.warning(
                         "Supervisor: All configured proxies (%s) failed %d consecutive times. "

@@ -1052,7 +1052,7 @@ class DiscordAlertBot(commands.Bot):
             embed.add_field(name="⚡ Tetiklenmiş Alarmlar", value=f"`{db_stats['triggered_alerts']}` adet", inline=True)
             embed.add_field(name="⭐ Takip Listesi Varlıkları", value=f"`{db_stats['watchlist_items']}` adet", inline=True)
             embed.add_field(name="🌐 Piyasa Beslemesi", value="`Binance WS + Yahoo Poller`", inline=True)
-            embed.set_footer(text="TradingView Price Alert & Market Engine")
+            embed.set_footer(text="Market Alert Engine")
 
             await safe_followup_send(interaction, embed=embed)
 

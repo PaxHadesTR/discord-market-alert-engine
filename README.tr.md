@@ -1,13 +1,13 @@
 # Otonom Piyasa Fiyat Alarmı & Discord Bot Motoru
 
-🌐 **Dil / Language:** 🇹🇷 Türkçe | [🇬🇧 English](README.md)
+[🇬🇧 English Documentation](README.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg)](https://fastapi.tiangolo.com/)
 [![Tests](https://img.shields.io/badge/tests-150%20passed-brightgreen.svg)](tests/)
 
-TradingView'in ücretsiz plandaki alarm sınırına takılmadan, kendi sunucunuzda 7/24 çalışan, kendi kendine barındırılan (self-hosted) yüksek performanslı bir fiyat takip ve bildirim servisi.
+TradingView alarmlarına bağımsız, kendi sunucunuzda barındırabileceğiniz bir alternatif: 7/24 çalışan, yüksek performanslı bir fiyat takip ve bildirim servisi.
 
 **Coolify** veya Docker üzerinde kendi alarm servisinizi çalıştırın. **Kripto (Binance)**, **Borsa İstanbul (BIST)**, **ABD Hisseleri**, **Döviz** ve **Emtialar (Altın/Gümüş/Petrol)** için alarmları doğrudan **Discord** üzerinden Slash Komutlarıyla kurun ya da **TradingView Webhook**'larınızı doğrudan Discord'a yönlendirin.
 
@@ -15,111 +15,26 @@ TradingView'in ücretsiz plandaki alarm sınırına takılmadan, kendi sunucunuz
 
 ## 📸 Ekran Görüntüleri
 
-<!--
-Görselleri docs/images/ klasörüne koyup aşağıdaki satırların başındaki yorum işaretlerini kaldırın.
-Öneri: alert-set.gif (alarm kurma), alert-triggered.png (tetiklenen alarm + butonlar), alert-list.png (/alert list), price.png (/price)
+<!-- Screenshot placeholder: /alert set — alarm kurma (önerilen dosya: docs/images/alert-set.gif)
+<p align="center"><img src="docs/images/alert-set.gif" alt="/alert set ile alarm kurma" width="600"></p>
+-->
 
-<p align="center">
-  <img src="docs/images/alert-set.gif" alt="/alert set ile alarm kurma" width="600">
-</p>
+<!-- Screenshot placeholder: /watchlist show — takip listesi (önerilen dosya: docs/images/watchlist-show.png)
+<p align="center"><img src="docs/images/watchlist-show.png" alt="/watchlist show" width="600"></p>
+-->
 
-| Tetiklenen alarm | Alarm listesi |
-| :---: | :---: |
-| ![Tetiklenen alarm](docs/images/alert-triggered.png) | ![Alarm listesi](docs/images/alert-list.png) |
+<!-- Screenshot placeholder: tetiklenen alarm ve "🔄 Yeniden Kur" modalı (önerilen dosya: docs/images/rearm-modal.gif)
+<p align="center"><img src="docs/images/rearm-modal.gif" alt="Tetiklenen alarm ve Yeniden Kur modalı" width="600"></p>
 -->
 
 *Ekran görüntüleri yakında eklenecek.*
 
 ---
 
-## 🇹🇷 Türkiye İçin Kurulum & Discord Erişim Engeli Çözümü (SpoofDPI + Cloudflare WARP Çift Proxy)
-
-Türkiye'de BTK ve mahkeme kararıyla **Discord'a erişim engeli** uygulandığından, Türkiye lokasyonlu sunuculardan (veya yerel WSL/Docker kurulumlarından) `discord.com`'a bağlanmaya çalışıldığında internet servis sağlayıcıların (Superonline, TTNET vb.) DPI engellemesi nedeniyle `SSLCertVerificationError` hatası alınır.
-
-Bu projede Türkiye'deki kullanıcıların tek başına WARP tünel kopmaları yaşamadan, ek hiçbir ücret ödemeden ve VPN kurmadan 7/24 kesintisiz çalışabilmesi için **Çift Proxy Failover (`SpoofDPI` birincil + `Cloudflare WARP` yedek + `Autoheal`)** mimarisi entegre edilmiştir:
-- **Birincil (`spoof-dpi`):** VPN/UDP tüneli kurmaz (~10 MB RAM, düşük ping, tünel kopması sıfır). Yalnızca TLS `ClientHello` paketini parçalayarak BTK SNI/DPI engelini doğrudan geçer.
-- **Yedek (`warp` + `autoheal`):** ISS kuralları sıkılaşıp `spoof-dpi` bağlantı hatası verirse bot **5 saniye içinde otomatik `http://warp:1080` yedeğine** geçer; `autoheal` donan `warp` konteynerini otomatik yeniden başlatır.
-
-### Nasıl Uygulanır?
-
-#### 1. Coolify ile Kullanıyorsanız (Önerilen Çift Proxy Kurulumu)
-Sunucunuzun terminalinde (veya WSL içinde) `spoof-dpi`, sertleştirilmiş `warp` ve `autoheal` konteynerlerini `coolify` ağında başlatın:
-```bash
-# 1) Birincil: SpoofDPI (Kopmasız HTTP DPI Bypass Proxy)
-docker rm -f spoof-dpi
-docker run -d \
-  --name spoof-dpi \
-  --restart always \
-  --network coolify \
-  --dns 1.1.1.1 \
-  --dns 8.8.8.8 \
-  ghcr.io/unmedius/spoof-dpi:latest
-
-# 2) Yedek: Sertleştirilmiş Cloudflare WARP Proxy (autoheal etiketli)
-docker rm -f warp
-docker run -d \
-  --name warp \
-  --restart always \
-  --network coolify \
-  --label autoheal=true \
-  --device-cgroup-rule='c 10:200 rwm' \
-  --cap-add NET_ADMIN \
-  --cap-add MKNOD \
-  --cap-add AUDIT_WRITE \
-  --sysctl net.ipv6.conf.all.disable_ipv6=0 \
-  --sysctl net.ipv4.conf.all.src_valid_mark=1 \
-  --sysctl net.ipv4.ip_forward=1 \
-  --sysctl net.ipv6.conf.all.forwarding=1 \
-  --dns 1.1.1.1 \
-  --dns 8.8.8.8 \
-  -e WARP_SLEEP=8 \
-  -e WARP_ENABLE_NAT=1 \
-  -v warp_data:/var/lib/cloudflare-warp \
-  --health-cmd="curl -fsS --max-time 5 -x http://127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace | grep -Eq 'warp=(on|plus)'" \
-  --health-interval=30s \
-  --health-timeout=10s \
-  --health-retries=3 \
-  --health-start-period=20s \
-  caomingjun/warp:latest
-
-# 3) Otomatik Kurtarıcı: unhealthy olan warp konteynerini anında restart eder
-docker rm -f autoheal
-docker run -d \
-  --name autoheal \
-  --restart always \
-  -e AUTOHEAL_CONTAINER_LABEL=autoheal \
-  -e AUTOHEAL_INTERVAL=15 \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  willfarrell/autoheal:latest
-```
-*(İsteğe bağlı — Türkiye ISS'lerinde WARP yedeğini MASQUE protokolüne almak için 10sn sonra: `docker exec warp warp-cli tunnel protocol set MASQUE && docker exec warp warp-cli disconnect && docker exec warp warp-cli connect`)*
-
-Ardından Coolify'da **Environment Variables** kısmına şunu ekleyin:
-```env
-DISCORD_PROXY=http://spoof-dpi:8080,http://warp:1080
-DISCORD_PROXY_FALLBACK_DIRECT=false
-DISCORD_PROXY_FAILOVER_THRESHOLD=2
-```
-Konteyneri **Restart** ettiğinizde bot birincil olarak `spoof-dpi` üzerinden bağlanır; herhangi bir kopma/reset durumunda 5 saniyede otomatik `warp` yedeğine geçer.
-
-> **💡 İpucu (Proxy Test & `503 Service Unavailable` Kontrolü):**
-> - SpoofDPI testi (`HTTP/2 200` dönmeli): `docker exec warp curl -sI --max-time 8 -x http://spoof-dpi:8080 https://discord.com/api/v10/gateway | head -n 1`
-> - WARP tünel testi (`warp=on` veya `warp=plus` yazmalı): `docker exec warp curl -s --max-time 8 -x http://127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace | grep warp=`
-> - WARP tamamen kilitlenirse sıfırlama: `docker rm -f warp && docker volume rm warp_data` ve yukarıdaki `warp` komutuyla yeniden başlatın.
-
-#### 2. Standart Docker Compose ile Kullanıyorsanız
-Proje kökündeki `docker-compose.yml` dosyasına `spoof-dpi`, `warp` ve `autoheal` servislerinin tamamı önceden tanımlanmıştır:
-```bash
-docker compose up -d --build
-```
-Konteynerler ayağa kalktığında bot otomatik olarak çift proxy failover (`http://spoof-dpi:8080,http://warp:1080`) üzerinden Discord'a bağlanır.
-
----
-
 ## 🌟 Öne Çıkan Özellikler (Key Features)
 
-1. **TradingView Plan Limitlerine Son**:
-   - Ücretsiz TradingView hesaplarındaki 1 alarm sınırına takılmadan, kendi sunucunuzda sınırsız sayıda alarm kurun ve takip edin.
+1. **Kendi Sunucunuzda Sınırsız Alarm**:
+   - Alarm sayısı yalnızca kendi kota ayarlarınızla sınırlıdır; alarmlarınızı kendi altyapınızda kurun ve takip edin.
 2. **Hibrit Gerçek Zamanlı Piyasa Beslemesi (Hybrid Feeds)**:
    - **Binance WebSocket Stream (`!miniTicker@arr`)**: Tüm kripto çiftleri için milisaniyelik canlı fiyat akışı (API key gerektirmez).
    - **Yahoo Finance Async Poller**: Kripto dışı varlıklar (BIST `.IS`, ABD Hisseleri, Döviz `=X`, Altın/Petrol Vadeli `GC=F`, `BZ=F`, Endeksler) için 20 saniyelik periyodik canlı tarama.
@@ -229,12 +144,12 @@ Uygulamanın çalışması için **zorunlu olan tek değişken `DISCORD_BOT_TOKE
 # === ZORUNLU ALAN (Sadece bunu kendi bot tokeninizle değiştirin) ===
 DISCORD_BOT_TOKEN=buraya_bot_tokeniniz
 
-# === PROXY & BAĞLANTI DAYANIKLILIĞI (Türkiye / BTK Engeli İçin Önerilen Çift Proxy) ===
-# Türkiye dışı (engelsiz Avrupa/ABD) VPS kullanıyorsanız DISCORD_PROXY satırını boş bırakabilirsiniz.
-# Birincil SpoofDPI (tünelsiz/kopmasız) + Yedek Cloudflare WARP otomatik failover:
+# === PROXY & BAĞLANTI DAYANIKLILIĞI (Opsiyonel — bkz. "Ağ Dayanıklılığı & Çift Proxy Failover") ===
+# Kısıtlamasız bir ağda DISCORD_PROXY satırını boş bırakın.
+# Birincil SpoofDPI (tünelsiz) + Yedek Cloudflare WARP otomatik failover:
 DISCORD_PROXY=http://spoof-dpi:8080,http://warp:1080
-# Türkiye sunucularında 'false' önerilir (boşuna engelli direkt SSL denemesi yapmaz).
-# Engelsiz VPS'lerde proxy çökünce direkt bağlantıya geçmesi için 'true' yapabilirsiniz.
+# Doğrudan bağlantının çalışmadığı ağlarda 'false' önerilir (gereksiz direkt SSL denemesi yapmaz).
+# Kısıtlamasız ağlarda proxy çökünce direkt bağlantıya geçmesi için 'true' yapabilirsiniz.
 DISCORD_PROXY_FALLBACK_DIRECT=false
 DISCORD_PROXY_FAILOVER_THRESHOLD=2
 
@@ -262,8 +177,8 @@ LOG_LEVEL=INFO
 | Değişken | Zorunluluk | Ne İşe Yarar? | Önerilen Değer |
 | :--- | :--- | :--- | :--- |
 | `DISCORD_BOT_TOKEN` | **Zorunlu** | Discord Bot giriş anahtarı | *(Bot tokeniniz)* |
-| `DISCORD_PROXY` | TR için önerilen | Çıkış proxy adresi (virgülle yedekli liste destekler) | `http://spoof-dpi:8080,http://warp:1080` *(TR)* / boş *(EU/US)* |
-| `DISCORD_PROXY_FALLBACK_DIRECT` | İsteğe bağlı | Proxy 503 verince direkt bağlantı denesin mi? | `false` *(TR)* / `true` *(EU/US)* |
+| `DISCORD_PROXY` | İsteğe bağlı | Çıkış proxy adresi (virgülle yedekli liste destekler) | `http://spoof-dpi:8080,http://warp:1080` *(kısıtlı ağ)* / boş *(kısıtlamasız ağ)* |
+| `DISCORD_PROXY_FALLBACK_DIRECT` | İsteğe bağlı | Proxy 503 verince direkt bağlantı denesin mi? | `false` *(kısıtlı ağ)* / `true` *(kısıtlamasız ağ)* |
 | `DISCORD_PROXY_FAILOVER_THRESHOLD` | İsteğe bağlı | Yedek/fallback öncesi ardışık proxy hata eşiği | `2` |
 | `MAX_ACTIVE_ALERTS` / `MAX_USER_ACTIVE_ALERTS` | İsteğe bağlı | Sistem geneli ve kullanıcı başı aktif alarm kotası | `100` / `25` |
 | `ALERT_EXPIRY_DAYS` | İsteğe bağlı | Tetiklenmeyen eski alarmların otomatik temizlenme süresi | `180` |
@@ -272,6 +187,86 @@ LOG_LEVEL=INFO
 | `DISCORD_ALERT_CHANNEL_ID` | **İsteğe bağlı** | Sabit bildirim kanalı (boşsa `/alert set` yazılan kanala gönderir) | *(Boş bırakılabilir)* |
 | `WEBHOOK_SECRET` | **İsteğe bağlı** | Sadece TradingView Webhook kullanıyorsanız gerekli (boşsa webhook kilitli kalır, bot normal çalışır) | *(Webhook kullanmıyorsanız gerekmez)* |
 | `DISCORD_WEBHOOK_URL` | **İsteğe bağlı** | Sadece TradingView Webhook'u doğrudan Discord Webhook URL'sine iletmek için | *(Boş bırakılabilir)* |
+
+### 3. Ağ Dayanıklılığı & Çift Proxy Failover (SpoofDPI + Cloudflare WARP)
+
+> **Opsiyonel yapılandırma.** Bu bölüm yalnızca sunucunuzun bulunduğu ağda `discord.com` bağlantısı kısıtlanıyorsa veya DPI kaynaklı SSL bağlantı hataları (ör. `SSLCertVerificationError`) alıyorsanız gereklidir. Kısıtlamasız bir ağda `DISCORD_PROXY` değişkenini boş bırakın ve bu bölümü atlayın.
+
+Bot, Discord bağlantısı için sıralı yedekli bir çıkış proxy listesi destekler. Önerilen kurulum, ek ücret ve VPN gerektirmeyen **Çift Proxy Failover (`SpoofDPI` birincil + `Cloudflare WARP` yedek + `Autoheal`)** mimarisidir:
+- **Birincil (`spoof-dpi`):** VPN/UDP tüneli kurmaz (~10 MB RAM, düşük gecikme, tünel kopması yok). TLS `ClientHello` paketini parçalayarak DPI kaynaklı bağlantı sıfırlamalarını önler.
+- **Yedek (`warp` + `autoheal`):** Birincil proxy bağlantı hatası vermeye başlarsa bot **5 saniye içinde otomatik olarak `http://warp:1080` yedeğine** geçer; `autoheal` donan `warp` konteynerini otomatik yeniden başlatır.
+
+#### Coolify ile
+Sunucunuzun terminalinde (veya WSL içinde) `spoof-dpi`, sertleştirilmiş `warp` ve `autoheal` konteynerlerini `coolify` ağında başlatın:
+```bash
+# 1) Birincil: SpoofDPI (tünelsiz HTTP proxy)
+docker rm -f spoof-dpi
+docker run -d \
+  --name spoof-dpi \
+  --restart always \
+  --network coolify \
+  --dns 1.1.1.1 \
+  --dns 8.8.8.8 \
+  ghcr.io/unmedius/spoof-dpi:latest
+
+# 2) Yedek: Sertleştirilmiş Cloudflare WARP Proxy (autoheal etiketli)
+docker rm -f warp
+docker run -d \
+  --name warp \
+  --restart always \
+  --network coolify \
+  --label autoheal=true \
+  --device-cgroup-rule='c 10:200 rwm' \
+  --cap-add NET_ADMIN \
+  --cap-add MKNOD \
+  --cap-add AUDIT_WRITE \
+  --sysctl net.ipv6.conf.all.disable_ipv6=0 \
+  --sysctl net.ipv4.conf.all.src_valid_mark=1 \
+  --sysctl net.ipv4.ip_forward=1 \
+  --sysctl net.ipv6.conf.all.forwarding=1 \
+  --dns 1.1.1.1 \
+  --dns 8.8.8.8 \
+  -e WARP_SLEEP=8 \
+  -e WARP_ENABLE_NAT=1 \
+  -v warp_data:/var/lib/cloudflare-warp \
+  --health-cmd="curl -fsS --max-time 5 -x http://127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace | grep -Eq 'warp=(on|plus)'" \
+  --health-interval=30s \
+  --health-timeout=10s \
+  --health-retries=3 \
+  --health-start-period=20s \
+  caomingjun/warp:latest
+
+# 3) Otomatik Kurtarıcı: unhealthy olan warp konteynerini anında restart eder
+docker rm -f autoheal
+docker run -d \
+  --name autoheal \
+  --restart always \
+  -e AUTOHEAL_CONTAINER_LABEL=autoheal \
+  -e AUTOHEAL_INTERVAL=15 \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  willfarrell/autoheal:latest
+```
+*(İsteğe bağlı — WARP yedeğini MASQUE protokolüne almak için 10 sn sonra: `docker exec warp warp-cli tunnel protocol set MASQUE && docker exec warp warp-cli disconnect && docker exec warp warp-cli connect`)*
+
+Ardından Coolify'da **Environment Variables** kısmına şunu ekleyin:
+```env
+DISCORD_PROXY=http://spoof-dpi:8080,http://warp:1080
+DISCORD_PROXY_FALLBACK_DIRECT=false
+DISCORD_PROXY_FAILOVER_THRESHOLD=2
+```
+Konteyneri **Restart** ettiğinizde bot birincil olarak `spoof-dpi` üzerinden bağlanır; herhangi bir kopma/reset durumunda 5 saniyede otomatik `warp` yedeğine geçer.
+
+> **💡 İpucu (Proxy Testi & `503 Service Unavailable` Kontrolü):**
+> - SpoofDPI testi (`HTTP/2 200` dönmeli): `docker exec warp curl -sI --max-time 8 -x http://spoof-dpi:8080 https://discord.com/api/v10/gateway | head -n 1`
+> - WARP tünel testi (`warp=on` veya `warp=plus` yazmalı): `docker exec warp curl -s --max-time 8 -x http://127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace | grep warp=`
+> - WARP tamamen kilitlenirse sıfırlama: `docker rm -f warp && docker volume rm warp_data` ve yukarıdaki `warp` komutuyla yeniden başlatın.
+
+#### Docker Compose ile
+Proje kökündeki `docker-compose.yml` dosyasında `spoof-dpi`, `warp` ve `autoheal` servislerinin tamamı önceden tanımlanmıştır:
+```bash
+docker compose up -d --build
+```
+Konteynerler ayağa kalktığında bot çift proxy failover (`http://spoof-dpi:8080,http://warp:1080`) üzerinden Discord'a bağlanır.
 
 ---
 
@@ -293,3 +288,13 @@ Authentication, dual parser, token bucket rate limiter, SQLite işlemleri, watch
 ## 📄 Lisans (License)
 
 Bu proje [MIT Lisansı](LICENSE) altında açık kaynak olarak lisanslanmıştır. Detaylar için [`LICENSE`](LICENSE) dosyasına göz atabilirsiniz.
+
+---
+
+## ⚠️ Sorumluluk Reddi
+
+- Bu proje **TradingView, Binance, Yahoo Finance, Borsa İstanbul (BIST) veya Discord** ile hiçbir şekilde resmi olarak bağlantılı değildir; bu kuruluşlar tarafından onaylanmamış veya desteklenmemektedir. Tüm marka ve ürün adları ilgili sahiplerine aittir.
+- Yazılım yalnızca kişisel / kendi sunucunuzda barındırılan (self-hosted) kullanım ve bilgilendirme amaçlıdır. **Yatırım tavsiyesi değildir.**
+- Fiyat verileri üçüncü taraf kaynaklardan alınır (Binance herkese açık API'si, resmi olmayan Yahoo Finance uç noktaları). Bu kaynaklardaki gecikme, hata veya kesintilerden ve bunlara dayanarak verilen kararlardan geliştirici sorumlu tutulamaz.
+- Yazılımı çalıştıran her kullanıcı, bağlandığı servislerin (Discord, Binance, Yahoo Finance, TradingView, Cloudflare) kullanım koşullarına ve yazılımı çalıştırdığı yerde geçerli yasa ve düzenlemelere uymaktan kendisi sorumludur. Opsiyonel proxy yapılandırması yalnızca ağ dayanıklılığı amacıyla sunulmuştur.
+- Yazılım, [MIT Lisansı](LICENSE)'nda belirtildiği gibi "olduğu gibi" (as is), hiçbir garanti olmaksızın sunulur.

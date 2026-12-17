@@ -24,8 +24,8 @@ class Settings(BaseSettings):
 
     # Discord Webhook Configuration (for TradingView direct forwarding)
     DISCORD_WEBHOOK_URL: Optional[str] = None
-    DISCORD_BOT_USERNAME: str = "TradingView Alert"
-    DISCORD_AVATAR_URL: Optional[str] = "https://upload.wikimedia.org/wikipedia/commons/e/e4/TradingView_Logo.svg"
+    DISCORD_BOT_USERNAME: str = "Market Alert"
+    DISCORD_AVATAR_URL: Optional[str] = None
 
     # Discord Bot Configuration (for interactive Slash Commands and autonomous alerts)
     DISCORD_BOT_TOKEN: Optional[str] = None

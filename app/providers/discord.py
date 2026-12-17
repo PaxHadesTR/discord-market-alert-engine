@@ -134,7 +134,7 @@ class DiscordWebhookProvider(BaseNotificationProvider):
     def __init__(
         self,
         webhook_url: str,
-        bot_username: str = "TradingView Alert",
+        bot_username: str = "Market Alert",
         avatar_url: Optional[str] = None,
         timeout_seconds: float = 10.0,
         client: Optional[httpx.AsyncClient] = None,
@@ -241,7 +241,7 @@ class DiscordWebhookProvider(BaseNotificationProvider):
         if alert.message:
             description = f"> {alert.message}"
 
-        footer_text = "TradingView Alert Dispatcher • Coolify"
+        footer_text = "Market Alert Engine • Webhook"
         title, description, fields, footer_text = _enforce_embed_limits(
             title=title,
             description=description,
@@ -328,7 +328,7 @@ class DiscordBotNotificationProvider(BaseNotificationProvider):
                 title=f"{icon} {alert.ticker} - {direction}",
                 description=f"> {alert.message}" if alert.message else None,
                 fields=raw_fields,
-                footer_text="TradingView Alert Dispatcher • Discord Bot",
+                footer_text="Market Alert Engine • Discord Bot",
             )
 
             embed = discord.Embed(
