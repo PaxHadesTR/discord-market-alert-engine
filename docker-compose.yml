@@ -12,11 +12,14 @@ services:
       - ./data:/app/data
     env_file:
       - .env
+    # Proxy sidecars are optional: they only start with `docker compose --profile proxy up -d`
     depends_on:
       spoof-dpi:
         condition: service_started
+        required: false
       warp:
         condition: service_healthy
+        required: false
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/live')\""]
       interval: 30s
@@ -31,6 +34,7 @@ services:
 
   # Optional primary outbound HTTP proxy for network resilience (tunnel-less, ~10MB RAM, no VPN drops)
   spoof-dpi:
+    profiles: ["proxy"]
     image: ghcr.io/unmedius/spoof-dpi:latest
     container_name: spoof_dpi
     restart: unless-stopped
@@ -45,6 +49,7 @@ services:
 
   # Optional backup Cloudflare WARP proxy sidecar (automatic failover if the primary proxy fails)
   warp:
+    profiles: ["proxy"]
     image: caomingjun/warp:latest
     container_name: warp_proxy
     restart: unless-stopped
@@ -83,6 +88,7 @@ services:
 
   # Automatic self-healer that restarts unhealthy warp containers (Docker does not auto-restart unhealthy containers)
   autoheal:
+    profiles: ["proxy"]
     image: willfarrell/autoheal:latest
     container_name: warp_autoheal
     restart: unless-stopped

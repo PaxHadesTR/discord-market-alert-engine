@@ -1,0 +1,20 @@
+name: Feature request / Özellik önerisi
+description: Suggest an idea or a new symbol/market.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve? / Hangi sorunu çözer?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution / Önerilen çözüm
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered / Düşünülen alternatifler

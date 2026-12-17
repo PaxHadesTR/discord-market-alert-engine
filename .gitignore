@@ -30,3 +30,13 @@ htmlcov/
 *~
 .DS_Store
 Thumbs.db
+
+# Local agent / audit tooling
+.agents/
+.antigravity-audit/
+
+# Runtime data
+data/
+*.db
+*.db-wal
+*.db-shm

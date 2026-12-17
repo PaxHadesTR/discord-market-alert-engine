@@ -1,0 +1,45 @@
+name: Bug report / Hata bildirimi
+description: Something is not working as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste your bot token, WEBHOOK_SECRET or webhook URLs.** Redact them from logs.
+        **Bot token, WEBHOOK_SECRET veya webhook URL'lerini paylaşmayın.** Loglardan silin.
+        Security issues: use SECURITY.md instead. / Güvenlik açıkları için SECURITY.md'ye bakın.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened? / Ne oldu?
+      description: Include the command or symbol you used, e.g. `/alert set symbol:BTC target_price:+5%`.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour / Beklenen davranış
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment / Kurulum
+      options:
+        - Docker Compose
+        - Docker Compose (proxy profile)
+        - Coolify
+        - Local (uvicorn)
+        - Other / Diğer
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version / Commit veya sürüm
+      placeholder: e.g. ce906a8
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs / İlgili loglar
+      render: text

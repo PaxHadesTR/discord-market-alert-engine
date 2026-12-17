@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg)](https://fastapi.tiangolo.com/)
-[![Tests](https://img.shields.io/badge/tests-150%20passed-brightgreen.svg)](tests/)
+[![CI](https://github.com/PaxHadesTR/discord-market-alert-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/PaxHadesTR/discord-market-alert-engine/actions/workflows/ci.yml)
 
 TradingView alarmlarına bağımsız, kendi sunucunuzda barındırabileceğiniz bir alternatif: 7/24 çalışan, yüksek performanslı bir fiyat takip ve bildirim servisi.
 
@@ -67,7 +67,7 @@ TradingView alarmlarına bağımsız, kendi sunucunuzda barındırabileceğiniz 
 
 | Komut | Açıklama | Örnek Kullanım |
 | :--- | :--- | :--- |
-| `/alert set <symbol> <target> [note] [dm]` | Yeni fiyat alarmı kurar (fiyat veya yüzde kabul eder) | `/alert set symbol:BTC target_price:+5% note:Direnç dm:True` |
+| `/alert set <symbol> <target_price> [note] [dm]` | Yeni fiyat alarmı kurar (fiyat veya yüzde kabul eder) | `/alert set symbol:BTC target_price:+5% note:Direnç dm:True` |
 | `/alert list [status]` | Alarmlarınızı canlı fiyat ve kalan fark % ile listeler | `/alert list status:Aktif Alarmlar` |
 | `/alert clear [scope]` | Tetiklenmiş veya tüm alarmlarınızı topluca temizler | `/alert clear scope:Sadece Tetiklenmiş Alarmları Temizle` |
 | `/alert delete <alert_id>` | Belirli bir alarmı ID ile iptal eder | `/alert delete alert_id:4` |
@@ -137,7 +137,19 @@ TradingView grafik veya Pine Script stratejilerinizden botunuza sinyal gönderme
 4. **OAuth2 -> URL Generator** kısmında `bot` ve `applications.commands` seçin. İzin olarak `Send Messages`, `Embed Links`, `Attach Files`, `Read Message History` verin.
 5. Üretilen davet linkiyle botu sunucunuza ekleyin.
 
-### 2. Coolify Ortam Değişkenleri (.env) — Tek Seferlik Tam Yapılandırma
+### 2. Çalıştırma
+
+Docker Compose ile:
+```bash
+cp .env.example .env   # ardından DISCORD_BOT_TOKEN değerini girin
+docker compose up -d --build
+```
+
+Bu komut yalnızca bot konteynerini başlatır. Opsiyonel proxy konteynerleri (bkz. [Ağ Dayanıklılığı](#4-ağ-dayanıklılığı--çift-proxy-failover-spoofdpi--cloudflare-warp)) yalnızca `--profile proxy` ile başlar.
+
+Coolify'da uygulamayı bu depodan oluşturun ve aşağıdaki değişkenleri **Environment Variables** kısmına yapıştırın.
+
+### 3. Ortam Değişkenleri (.env) — Tek Seferlik Tam Yapılandırma
 Uygulamanın çalışması için **zorunlu olan tek değişken `DISCORD_BOT_TOKEN`**'dır. Aşağıdaki bloğu Coolify **Environment Variables** (veya `.env`) içerisine tek seferde yapıştırıp tokeninizi girmeniz yeterlidir; sonradan ek bir ayar değişikliği yapmanız gerekmez:
 
 ```env
@@ -146,11 +158,12 @@ DISCORD_BOT_TOKEN=buraya_bot_tokeniniz
 
 # === PROXY & BAĞLANTI DAYANIKLILIĞI (Opsiyonel — bkz. "Ağ Dayanıklılığı & Çift Proxy Failover") ===
 # Kısıtlamasız bir ağda DISCORD_PROXY satırını boş bırakın.
-# Birincil SpoofDPI (tünelsiz) + Yedek Cloudflare WARP otomatik failover:
-DISCORD_PROXY=http://spoof-dpi:8080,http://warp:1080
-# Doğrudan bağlantının çalışmadığı ağlarda 'false' önerilir (gereksiz direkt SSL denemesi yapmaz).
-# Kısıtlamasız ağlarda proxy çökünce direkt bağlantıya geçmesi için 'true' yapabilirsiniz.
-DISCORD_PROXY_FALLBACK_DIRECT=false
+# Proxy konteynerleriyle: Birincil SpoofDPI (tünelsiz) + Yedek Cloudflare WARP:
+# DISCORD_PROXY=http://spoof-dpi:8080,http://warp:1080
+DISCORD_PROXY=
+# Doğrudan bağlantının çalışmadığı ağlarda 'false' yapın (gereksiz direkt SSL denemesi yapmaz).
+# Kısıtlamasız ağlarda proxy çökünce direkt bağlantıya geçmesi için 'true' bırakın.
+DISCORD_PROXY_FALLBACK_DIRECT=true
 DISCORD_PROXY_FAILOVER_THRESHOLD=2
 
 # === SİSTEM, KOTA VE PERFORMANS (Varsayılan Hazır Değerler) ===
@@ -188,7 +201,7 @@ LOG_LEVEL=INFO
 | `WEBHOOK_SECRET` | **İsteğe bağlı** | Sadece TradingView Webhook kullanıyorsanız gerekli (boşsa webhook kilitli kalır, bot normal çalışır) | *(Webhook kullanmıyorsanız gerekmez)* |
 | `DISCORD_WEBHOOK_URL` | **İsteğe bağlı** | Sadece TradingView Webhook'u doğrudan Discord Webhook URL'sine iletmek için | *(Boş bırakılabilir)* |
 
-### 3. Ağ Dayanıklılığı & Çift Proxy Failover (SpoofDPI + Cloudflare WARP)
+### 4. Ağ Dayanıklılığı & Çift Proxy Failover (SpoofDPI + Cloudflare WARP)
 
 > **Opsiyonel yapılandırma.** Bu bölüm yalnızca sunucunuzun bulunduğu ağda `discord.com` bağlantısı kısıtlanıyorsa veya DPI kaynaklı SSL bağlantı hataları (ör. `SSLCertVerificationError`) alıyorsanız gereklidir. Kısıtlamasız bir ağda `DISCORD_PROXY` değişkenini boş bırakın ve bu bölümü atlayın.
 
@@ -262,11 +275,16 @@ Konteyneri **Restart** ettiğinizde bot birincil olarak `spoof-dpi` üzerinden b
 > - WARP tamamen kilitlenirse sıfırlama: `docker rm -f warp && docker volume rm warp_data` ve yukarıdaki `warp` komutuyla yeniden başlatın.
 
 #### Docker Compose ile
-Proje kökündeki `docker-compose.yml` dosyasında `spoof-dpi`, `warp` ve `autoheal` servislerinin tamamı önceden tanımlanmıştır:
-```bash
-docker compose up -d --build
+Proje kökündeki `docker-compose.yml` dosyasında `spoof-dpi`, `warp` ve `autoheal` servisleri opsiyonel `proxy` profili altında tanımlıdır. `.env` dosyasına şunları girin:
+```env
+DISCORD_PROXY=http://spoof-dpi:8080,http://warp:1080
+DISCORD_PROXY_FALLBACK_DIRECT=false
 ```
-Konteynerler ayağa kalktığında bot çift proxy failover (`http://spoof-dpi:8080,http://warp:1080`) üzerinden Discord'a bağlanır.
+Ardından profili etkinleştirerek başlatın:
+```bash
+docker compose --profile proxy up -d --build
+```
+Konteynerler ayağa kalktığında bot çift proxy failover üzerinden Discord'a bağlanır.
 
 ---
 
@@ -275,13 +293,17 @@ Konteynerler ayağa kalktığında bot çift proxy failover (`http://spoof-dpi:8
 Tüm sistem birim ve entegrasyon testleri:
 
 ```bash
+pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest tests -v
 ```
 
-```text
-======================== 150 passed ========================
-```
-Authentication, dual parser, token bucket rate limiter, SQLite işlemleri, watchlist, DM bildirimleri, yüzdesel alarmlar, cache tazeliği, genişletilmiş sembol kataloğu, hibrit canlı arama, borsa öneki ayrıştırması, SpoofDPI + WARP çift proxy failover/fallback koruması, piyasa beslemeleri (Binance/Yahoo), bot komutları ve tetikleyici motoru dahil **150 testin tamamı %100 yeşildir**.
+Test paketi her push'ta [GitHub Actions](https://github.com/PaxHadesTR/discord-market-alert-engine/actions/workflows/ci.yml) üzerinde çalışır. Authentication, dual parser, token bucket rate limiter, SQLite işlemleri, watchlist, DM bildirimleri, yüzdesel alarmlar, cache tazeliği, genişletilmiş sembol kataloğu, hibrit canlı arama, borsa öneki ayrıştırması, SpoofDPI + WARP çift proxy failover/fallback koruması, piyasa beslemeleri (Binance/Yahoo), bot komutları ve tetikleyici motoru gibi tüm kritik bileşenleri kapsar.
+
+---
+
+## 🤝 Katkı & Güvenlik
+
+Hata bildirimleri, özellik önerileri ve pull request'ler memnuniyetle karşılanır; ayrıntılar için [CONTRIBUTING.md](CONTRIBUTING.md). Güvenlik açıklarını herkese açık issue yerine [SECURITY.md](SECURITY.md)'de anlatıldığı gibi gizli olarak bildirin.
 
 ---
 

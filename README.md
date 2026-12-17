@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg)](https://fastapi.tiangolo.com/)
-[![Tests](https://img.shields.io/badge/tests-150%20passed-brightgreen.svg)](tests/)
+[![CI](https://github.com/PaxHadesTR/discord-market-alert-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/PaxHadesTR/discord-market-alert-engine/actions/workflows/ci.yml)
 
 An independent, self-hosted alternative to TradingView alerts: a high-performance price monitoring and notification service that runs 24/7 on your own infrastructure.
 
@@ -67,7 +67,7 @@ Run your own alert service on **Coolify** or Docker. Set alerts for **Crypto (Bi
 
 | Command | Description | Example |
 | :--- | :--- | :--- |
-| `/alert set <symbol> <target> [note] [dm]` | Creates a price alert (accepts a price or a percentage) | `/alert set symbol:BTC target_price:+5% note:Resistance dm:True` |
+| `/alert set <symbol> <target_price> [note] [dm]` | Creates a price alert (accepts a price or a percentage) | `/alert set symbol:BTC target_price:+5% note:Resistance dm:True` |
 | `/alert list [status]` | Lists your alerts with live price and remaining % distance | `/alert list status:Aktif Alarmlar` |
 | `/alert clear [scope]` | Clears your triggered or all alerts at once | `/alert clear scope:Sadece Tetiklenmiş Alarmları Temizle` |
 | `/alert delete <alert_id>` | Cancels a specific alert by ID | `/alert delete alert_id:4` |
@@ -147,6 +147,8 @@ cp .env.example .env   # then set DISCORD_BOT_TOKEN
 docker compose up -d --build
 ```
 
+This starts only the bot container. The optional proxy sidecars (see [Network Resilience](#4-network-resilience--dual-proxy-failover-spoofdpi--cloudflare-warp)) start only with `--profile proxy`.
+
 On Coolify, create the app from this repository and paste the variables below into **Environment Variables**.
 
 ### 3. Environment Variables (.env)
@@ -158,11 +160,12 @@ DISCORD_BOT_TOKEN=your_bot_token_here
 
 # === PROXY & CONNECTION RESILIENCE (optional — see "Network Resilience & Dual Proxy Failover") ===
 # On an unrestricted network leave DISCORD_PROXY empty.
-# Primary SpoofDPI (tunnel-less) + Cloudflare WARP backup with automatic failover:
-DISCORD_PROXY=http://spoof-dpi:8080,http://warp:1080
-# 'false' recommended where direct connections fail (avoids pointless direct SSL attempts).
-# On unrestricted networks set 'true' to fall back to a direct connection if the proxy dies.
-DISCORD_PROXY_FALLBACK_DIRECT=false
+# With the proxy sidecars: SpoofDPI (tunnel-less) primary + Cloudflare WARP backup:
+# DISCORD_PROXY=http://spoof-dpi:8080,http://warp:1080
+DISCORD_PROXY=
+# Set 'false' where direct connections fail (avoids pointless direct SSL attempts).
+# Keep 'true' on unrestricted networks to fall back to a direct connection if the proxy dies.
+DISCORD_PROXY_FALLBACK_DIRECT=true
 DISCORD_PROXY_FAILOVER_THRESHOLD=2
 
 # === SYSTEM, QUOTAS & PERFORMANCE (sensible defaults) ===
@@ -274,11 +277,16 @@ After you **Restart** the container, the bot connects through `spoof-dpi` first 
 > - If WARP locks up completely, reset it: `docker rm -f warp && docker volume rm warp_data`, then start it again with the `warp` command above.
 
 #### With Docker Compose
-`spoof-dpi`, `warp` and `autoheal` are already defined in the project's `docker-compose.yml`:
-```bash
-docker compose up -d --build
+`spoof-dpi`, `warp` and `autoheal` are already defined in the project's `docker-compose.yml` under the optional `proxy` profile. Set these in `.env`:
+```env
+DISCORD_PROXY=http://spoof-dpi:8080,http://warp:1080
+DISCORD_PROXY_FALLBACK_DIRECT=false
 ```
-Once the containers are up, the bot connects to Discord through the dual-proxy failover (`http://spoof-dpi:8080,http://warp:1080`).
+Then start everything with the profile enabled:
+```bash
+docker compose --profile proxy up -d --build
+```
+Once the containers are up, the bot connects to Discord through the dual-proxy failover.
 
 ---
 
@@ -291,11 +299,13 @@ pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest tests -v
 ```
 
-```text
-======================== 150 passed ========================
-```
+The suite runs on every push via [GitHub Actions](https://github.com/PaxHadesTR/discord-market-alert-engine/actions/workflows/ci.yml). It covers authentication, the dual parser, the token-bucket rate limiter, SQLite operations, watchlists, DM notifications, percentage alerts, cache freshness, the extended symbol catalog, hybrid live search, exchange-prefix parsing, SpoofDPI + WARP failover/fallback, market feeds (Binance/Yahoo), bot commands and the trigger engine.
 
-Covers authentication, the dual parser, the token-bucket rate limiter, SQLite operations, watchlists, DM notifications, percentage alerts, cache freshness, the extended symbol catalog, hybrid live search, exchange-prefix parsing, SpoofDPI + WARP failover/fallback, market feeds (Binance/Yahoo), bot commands and the trigger engine.
+---
+
+## 🤝 Contributing & Security
+
+Bug reports, feature ideas and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Please report security issues privately as described in [SECURITY.md](SECURITY.md), not in public issues.
 
 ---
 
