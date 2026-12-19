@@ -15,6 +15,12 @@ Run your own alert service on **Coolify** or Docker. Set alerts for **Crypto (Bi
 
 ## 📸 Screenshots
 
+<p align="center">
+  <img src="docs/images/alert-triggered.webp" alt="Triggered price alert in Discord with Re-arm and Dismiss buttons" width="520">
+  <br>
+  <em>A triggered alert with the "Re-arm" and "Dismiss" buttons</em>
+</p>
+
 <!-- Screenshot placeholder: /alert set — creating an alert (suggested file: docs/images/alert-set.gif)
 <p align="center"><img src="docs/images/alert-set.gif" alt="Creating an alert with /alert set" width="600"></p>
 -->
@@ -27,7 +33,6 @@ Run your own alert service on **Coolify** or Docker. Set alerts for **Crypto (Bi
 <p align="center"><img src="docs/images/rearm-modal.gif" alt="Triggered alert and Re-arm modal" width="600"></p>
 -->
 
-*Screenshots coming soon.*
 
 ---
 

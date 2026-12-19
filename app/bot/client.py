@@ -1093,7 +1093,7 @@ class DiscordAlertBot(commands.Bot):
                 inline=False,
             )
 
-        embed.set_footer(text=f"Alarm ID: #{alert.id} • Coolify Alert Engine")
+        embed.set_footer(text=f"Alarm ID: #{alert.id} • Market Alert Engine")
         view = AlertActionView(self.engine, alert)
         content = f"<@{alert.user_id}>"
 

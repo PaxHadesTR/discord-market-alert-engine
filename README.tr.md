@@ -15,6 +15,12 @@ TradingView alarmlarına bağımsız, kendi sunucunuzda barındırabileceğiniz 
 
 ## 📸 Ekran Görüntüleri
 
+<p align="center">
+  <img src="docs/images/alert-triggered.webp" alt="Discord'da tetiklenen fiyat alarmı, Yeniden Kur ve Kapat butonlarıyla" width="520">
+  <br>
+  <em>Tetiklenen bir alarm ve "Yeniden Kur" / "Kapat" butonları</em>
+</p>
+
 <!-- Screenshot placeholder: /alert set — alarm kurma (önerilen dosya: docs/images/alert-set.gif)
 <p align="center"><img src="docs/images/alert-set.gif" alt="/alert set ile alarm kurma" width="600"></p>
 -->
@@ -27,7 +33,6 @@ TradingView alarmlarına bağımsız, kendi sunucunuzda barındırabileceğiniz 
 <p align="center"><img src="docs/images/rearm-modal.gif" alt="Tetiklenen alarm ve Yeniden Kur modalı" width="600"></p>
 -->
 
-*Ekran görüntüleri yakında eklenecek.*
 
 ---
 
