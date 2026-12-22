@@ -1,7 +1,7 @@
 # Project Dashboard: Discord Market Alert Engine
 
 **Current Execution Mode**: `PRODUCTION_READY` (Autonomous Multi-Market Discord Alert & Webhook Engine)  
-**System Health**: 100% GREEN (150/150 tests passing, CI on Python 3.12 & 3.13)  
+**System Health**: 100% GREEN (175/175 tests passing, CI on Python 3.12 & 3.13)  
 **Target Environment**: Coolify (Docker / Docker Compose), Python 3.12-slim container  
 
 ---
@@ -31,11 +31,11 @@
 - [x] Global slash command sync deduplication across reconnect loops preventing 200/day Discord rate limiting (`app/bot/client.py`)
 - [x] Fatal auth failure handling (`LoginFailure`, `PrivilegedIntentsRequired`) aborting supervisor loop to prevent Discord IP bans (`app/main.py`)
 - [x] Optional dual-proxy network resilience stack: `spoof-dpi` primary + hardened `warp` backup (`device_cgroup_rules`, `WARP_ENABLE_NAT=1`, `ip_forward`, tunnel healthcheck) + `autoheal` sidecar + full transport/DPI error failover (`docker-compose.yml`, `app/main.py`, `app/routes/health.py`)
-- [x] Full adversarial test suite: 150 automated unit & integration tests (100% GREEN)
+- [x] Full adversarial test suite: 175 automated unit & integration tests (100% GREEN)
 - [x] Comprehensive documentation (`README.md`, `.env.example`, `DASHBOARD.md`, `DECISIONS.md`, `ASSUMPTIONS.md`)
 - [x] Open-source release prep: English/Turkish READMEs, disclaimer, neutral branding, CONTRIBUTING/SECURITY, issue forms, opt-in `proxy` compose profile
 - [x] `v1.0.0` public release
+- [x] Turkish and English bot messages following each user's Discord language, with a `BOT_LANGUAGE` override (`app/i18n.py`)
 
 ### Planned
 - [ ] Screenshots / GIFs in `docs/images/`
-- [ ] English bot messages (locale-aware, based on the user's Discord language)

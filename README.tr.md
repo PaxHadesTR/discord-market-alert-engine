@@ -83,6 +83,8 @@ TradingView alarmlarına bağımsız, kendi sunucunuzda barındırabileceğiniz 
 | `/help` | İnteraktif açılır menülü detaylı yardım rehberi | `/help` |
 | `/stats` | Sistem gecikmesi (ping), uptime ve alarm istatistikleri | `/stats` |
 
+> **Dil:** Bot Türkçe ve İngilizce konuşur. Discord uygulaması Türkçe olan kullanıcıya Türkçe, diğerlerine İngilizce yanıt verir. Tetiklenen alarm, kurulduğu dilde gelir. Herkese tek dilde yanıt vermesi için `BOT_LANGUAGE=tr` veya `BOT_LANGUAGE=en` ayarlayın.
+
 ---
 
 ## 📈 Desteklenen Semboller ve Yazım Formatları
@@ -171,6 +173,10 @@ DISCORD_PROXY=
 DISCORD_PROXY_FALLBACK_DIRECT=true
 DISCORD_PROXY_FAILOVER_THRESHOLD=2
 
+# === DİL ===
+# auto = her kullanıcının Discord dili (Türkçe veya İngilizce); tr / en = herkese tek dil
+BOT_LANGUAGE=auto
+
 # === SİSTEM, KOTA VE PERFORMANS (Varsayılan Hazır Değerler) ===
 MAX_ACTIVE_ALERTS=100
 MAX_USER_ACTIVE_ALERTS=25
@@ -198,6 +204,7 @@ LOG_LEVEL=INFO
 | `DISCORD_PROXY` | İsteğe bağlı | Çıkış proxy adresi (virgülle yedekli liste destekler) | `http://spoof-dpi:8080,http://warp:1080` *(kısıtlı ağ)* / boş *(kısıtlamasız ağ)* |
 | `DISCORD_PROXY_FALLBACK_DIRECT` | İsteğe bağlı | Proxy 503 verince direkt bağlantı denesin mi? | `false` *(kısıtlı ağ)* / `true` *(kısıtlamasız ağ)* |
 | `DISCORD_PROXY_FAILOVER_THRESHOLD` | İsteğe bağlı | Yedek/fallback öncesi ardışık proxy hata eşiği | `2` |
+| `BOT_LANGUAGE` | İsteğe bağlı | Bot dili: `auto` (her kullanıcının Discord dili), `tr` veya `en` | `auto` |
 | `MAX_ACTIVE_ALERTS` / `MAX_USER_ACTIVE_ALERTS` | İsteğe bağlı | Sistem geneli ve kullanıcı başı aktif alarm kotası | `100` / `25` |
 | `ALERT_EXPIRY_DAYS` | İsteğe bağlı | Tetiklenmeyen eski alarmların otomatik temizlenme süresi | `180` |
 | `YAHOO_POLL_INTERVAL_SECONDS` / `CACHE_TTL_SECONDS` | İsteğe bağlı | Hisse/Emtia/Döviz tarama ve önbellek tazelik süresi (sn) | `20.0` / `20.0` |

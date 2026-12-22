@@ -30,6 +30,10 @@ Use a separate test bot and a private test server while developing.
 4. Update `README.md` **and** `README.tr.md` if you change commands, environment variables or setup steps.
 5. Describe what changed and why in the pull request.
 
+## Bot texts
+
+Every text shown to Discord users lives in `app/i18n.py` in both Turkish and English. If you write only one of the languages, say so in the pull request and we will help with the other.
+
 ## Adding symbols
 
 Symbol aliases live in `app/market_data/symbol_catalog.py` and `app/market_data/symbols.py`. Please verify that a new symbol actually returns a price from Binance or Yahoo Finance before adding it.

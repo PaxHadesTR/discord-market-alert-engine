@@ -25,6 +25,7 @@ class AlertRecord:
     triggered_at: Optional[str] = None
     note: Optional[str] = None
     notify_dm: bool = False
+    lang: Optional[str] = None  # "tr" or "en"; None for alerts created before language support
 
     @property
     def is_active(self) -> bool:
@@ -60,18 +61,21 @@ class AlertDatabase:
                     created_at TEXT NOT NULL,
                     triggered_at TEXT,
                     note TEXT,
-                    notify_dm INTEGER DEFAULT 0
+                    notify_dm INTEGER DEFAULT 0,
+                    lang TEXT
                 );
                 """
             )
             await db.execute("CREATE INDEX IF NOT EXISTS idx_alerts_status_symbol ON alerts(status, symbol);")
             await db.execute("CREATE INDEX IF NOT EXISTS idx_alerts_user_status ON alerts(user_id, status);")
 
-            # Migration check: Ensure notify_dm column exists
+            # Migration check: Ensure notify_dm and lang columns exist
             async with db.execute("PRAGMA table_info(alerts);") as cursor:
                 columns = [row[1] for row in await cursor.fetchall()]
                 if "notify_dm" not in columns:
                     await db.execute("ALTER TABLE alerts ADD COLUMN notify_dm INTEGER DEFAULT 0;")
+                if "lang" not in columns:
+                    await db.execute("ALTER TABLE alerts ADD COLUMN lang TEXT;")
 
             # Watchlist Table
             await db.execute(
@@ -103,6 +107,7 @@ class AlertDatabase:
         direction: str,
         note: Optional[str] = None,
         notify_dm: bool = False,
+        lang: Optional[str] = None,
     ) -> int:
         """Insert a new active alert and return its generated ID."""
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -112,8 +117,8 @@ class AlertDatabase:
                 INSERT INTO alerts (
                     user_id, user_name, channel_id, guild_id,
                     symbol, asset_type, target_price, initial_price,
-                    direction, status, created_at, note, notify_dm
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?);
+                    direction, status, created_at, note, notify_dm, lang
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?);
                 """,
                 (
                     user_id,
@@ -128,6 +133,7 @@ class AlertDatabase:
                     now_iso,
                     note.strip() if note else None,
                     1 if notify_dm else 0,
+                    lang,
                 ),
             )
             await db.commit()
@@ -365,4 +371,5 @@ class AlertDatabase:
             triggered_at=row["triggered_at"],
             note=row["note"],
             notify_dm=notify_dm_val,
+            lang=row["lang"],
         )

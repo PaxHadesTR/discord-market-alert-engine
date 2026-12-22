@@ -8,6 +8,7 @@ import aiohttp
 from fastapi import FastAPI
 import discord
 from app.bot.client import DiscordAlertBot
+from app.i18n import server_language
 from app.config import get_settings
 from app.database.db import AlertDatabase
 from app.market_data.binance import BinanceMarketFeed
@@ -177,6 +178,7 @@ async def lifespan(app: FastAPI):
             bot_provider = DiscordBotNotificationProvider(
                 bot=None,
                 channel_id=settings.DISCORD_ALERT_CHANNEL_ID,
+                lang=server_language(settings),
             )
             queue_service.providers.append(bot_provider)
             logger.info(

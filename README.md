@@ -73,8 +73,8 @@ Run your own alert service on **Coolify** or Docker. Set alerts for **Crypto (Bi
 | Command | Description | Example |
 | :--- | :--- | :--- |
 | `/alert set <symbol> <target_price> [note] [dm]` | Creates a price alert (accepts a price or a percentage) | `/alert set symbol:BTC target_price:+5% note:Resistance dm:True` |
-| `/alert list [status]` | Lists your alerts with live price and remaining % distance | `/alert list status:Aktif Alarmlar` |
-| `/alert clear [scope]` | Clears your triggered or all alerts at once | `/alert clear scope:Sadece Tetiklenmiş Alarmları Temizle` |
+| `/alert list [status]` | Lists your alerts with live price and remaining % distance | `/alert list status:Active Alerts` |
+| `/alert clear [scope]` | Clears your triggered or all alerts at once | `/alert clear scope:Clear Triggered Alerts Only` |
 | `/alert delete <alert_id>` | Cancels a specific alert by ID | `/alert delete alert_id:4` |
 | `/price <symbol>` | Current price lookup (with autocomplete) | `/price symbol:GOLD` or `/price symbol:THYAO` |
 | `/watchlist show` | Shows live prices for everything on your watchlist | `/watchlist show` |
@@ -83,7 +83,7 @@ Run your own alert service on **Coolify** or Docker. Set alerts for **Crypto (Bi
 | `/help` | Interactive help guide with dropdown menus | `/help` |
 | `/stats` | Latency (ping), uptime and alert statistics | `/stats` |
 
-> The bot's in-Discord texts (option names, menus, messages) are in Turkish.
+> **Language:** the bot speaks English and Turkish. Each user gets Turkish if their Discord app is set to Turkish, and English otherwise. A triggered alert uses the language it was created in. Set `BOT_LANGUAGE=en` or `BOT_LANGUAGE=tr` to use one language for everyone.
 
 ---
 
@@ -173,6 +173,10 @@ DISCORD_PROXY=
 DISCORD_PROXY_FALLBACK_DIRECT=true
 DISCORD_PROXY_FAILOVER_THRESHOLD=2
 
+# === LANGUAGE ===
+# auto = each user's Discord language (Turkish or English); tr / en = one language for everyone
+BOT_LANGUAGE=auto
+
 # === SYSTEM, QUOTAS & PERFORMANCE (sensible defaults) ===
 MAX_ACTIVE_ALERTS=100
 MAX_USER_ACTIVE_ALERTS=25
@@ -200,6 +204,7 @@ LOG_LEVEL=INFO
 | `DISCORD_PROXY` | Optional | Outbound proxy (comma-separated list for failover) | `http://spoof-dpi:8080,http://warp:1080` *(restricted network)* / empty *(unrestricted)* |
 | `DISCORD_PROXY_FALLBACK_DIRECT` | Optional | Try a direct connection when the proxy returns 503? | `false` *(restricted network)* / `true` *(unrestricted)* |
 | `DISCORD_PROXY_FAILOVER_THRESHOLD` | Optional | Consecutive proxy errors before failover/fallback | `2` |
+| `BOT_LANGUAGE` | Optional | Bot language: `auto` (each user's Discord language), `tr` or `en` | `auto` |
 | `MAX_ACTIVE_ALERTS` / `MAX_USER_ACTIVE_ALERTS` | Optional | System-wide and per-user active alert quota | `100` / `25` |
 | `ALERT_EXPIRY_DAYS` | Optional | Auto-cleanup age for untriggered alerts | `180` |
 | `YAHOO_POLL_INTERVAL_SECONDS` / `CACHE_TTL_SECONDS` | Optional | Stock/commodity/forex polling interval and cache freshness (s) | `20.0` / `20.0` |

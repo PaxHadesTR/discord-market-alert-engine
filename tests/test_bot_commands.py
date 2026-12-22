@@ -1038,7 +1038,7 @@ async def test_bot_autocomplete_retry_helpers_dropdowns_and_watchlist_remove():
 
     with patch("app.bot.client.get_symbol_autocomplete_async", new_callable=AsyncMock, return_value=long_suggestions) as mock_ac:
         choices = await symbol_autocomplete_handler(inter_ac, "bt")
-        mock_ac.assert_awaited_once_with("bt", yahoo_feed=fake_yahoo, live_crypto_symbols=["BTCUSDT", "ETHUSDT"])
+        mock_ac.assert_awaited_once_with("bt", yahoo_feed=fake_yahoo, live_crypto_symbols=["BTCUSDT", "ETHUSDT"], lang="tr")
         assert len(choices) == 25
         assert all(len(c.name) <= 100 and len(c.value) <= 100 for c in choices)
 
@@ -1047,7 +1047,7 @@ async def test_bot_autocomplete_retry_helpers_dropdowns_and_watchlist_remove():
     inter_ac_empty.client = None
     with patch("app.bot.client.get_symbol_autocomplete_async", new_callable=AsyncMock, return_value=[("BTC", "BTCUSDT")]) as mock_ac2:
         choices_empty = await symbol_autocomplete_handler(inter_ac_empty, "btc")
-        mock_ac2.assert_awaited_once_with("btc", yahoo_feed=None, live_crypto_symbols=None)
+        mock_ac2.assert_awaited_once_with("btc", yahoo_feed=None, live_crypto_symbols=None, lang="tr")
         assert len(choices_empty) == 1
 
     # 2. safe_defer & safe_followup_send retry transient errors, fail fast on non-transient, and raise on exhaustion

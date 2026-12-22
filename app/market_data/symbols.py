@@ -2,6 +2,8 @@ import asyncio
 import re
 from typing import Dict, Iterable, List, Optional, Tuple
 
+from app.i18n import ENGLISH, LEGACY_LANGUAGE, t
+from app.market_data.symbol_labels_en import ENGLISH_LABELS
 from app.market_data.symbol_catalog import (
     AUTOCOMPLETE_PRESETS,
     BIST_ALIASES,
@@ -209,9 +211,17 @@ for _label, _val in AUTOCOMPLETE_PRESETS:
         _short_base = _bare_val
     _canonical_target, _ = classify_and_normalize(_val)
     _norm_target = _normalize_search_text(_canonical_target)
-    _norm_label = _normalize_search_text(_label)
+    # Both languages are searchable, whichever one is displayed
+    _norm_label = _normalize_search_text(f"{_label} {ENGLISH_LABELS.get(_val, '')}")
     _label_words = tuple(w for w in _WORD_SPLIT_RE.split(_norm_label) if w)
     _INDEXED_PRESETS.append((_label, _val, _norm_val, _short_base, _norm_target, _norm_label, _label_words))
+
+
+def _localize_labels(choices: List[Tuple[str, str]], lang: str) -> List[Tuple[str, str]]:
+    """Swap Turkish catalog labels for their English versions when replying in English."""
+    if lang != ENGLISH:
+        return choices
+    return [_truncate_choice(ENGLISH_LABELS.get(val, lbl), val) for lbl, val in choices]
 
 
 def _resolve_alias_target(clean_norm: str) -> Optional[str]:
@@ -287,20 +297,21 @@ def _rank_local_presets(
 def get_symbol_autocomplete(
     current: str,
     live_crypto_symbols: Optional[Iterable[str]] = None,
+    lang: str = LEGACY_LANGUAGE,
 ) -> List[Tuple[str, str]]:
     """Return ranked autocomplete choices matching user input (max 25 choices for Discord)."""
     clean_raw = current.strip().upper()
     if not clean_raw:
-        return [_truncate_choice(lbl, val) for lbl, val in AUTOCOMPLETE_PRESETS[:25]]
+        return _localize_labels([_truncate_choice(lbl, val) for lbl, val in AUTOCOMPLETE_PRESETS[:25]], lang)
 
     clean_norm = _normalize_search_text(clean_raw)
     matches, has_exact = _rank_local_presets(clean_norm, live_crypto_symbols=live_crypto_symbols)
 
     # If user typed a custom ticker not matched as an exact preset, keep custom option at top
     if not has_exact and not any(val.upper() == clean_raw for _, val in matches):
-        matches.insert(0, _truncate_choice(f"Özel Sembol: {clean_raw}", clean_raw))
+        matches.insert(0, _truncate_choice(t(lang, "custom_symbol", symbol=clean_raw), clean_raw))
 
-    return matches[:25]
+    return _localize_labels(matches[:25], lang)
 
 
 async def get_symbol_autocomplete_async(
@@ -308,13 +319,14 @@ async def get_symbol_autocomplete_async(
     yahoo_feed=None,
     live_crypto_symbols: Optional[Iterable[str]] = None,
     yahoo_timeout: float = 1.2,
+    lang: str = LEGACY_LANGUAGE,
 ) -> List[Tuple[str, str]]:
     """Hybrid autocomplete combining instant local ranked catalog, live Binance WS tickers,
     and an optional fast Yahoo Finance search fallback for any global ticker on Earth.
     """
     clean_raw = current.strip().upper()
     if not clean_raw:
-        return [_truncate_choice(lbl, val) for lbl, val in AUTOCOMPLETE_PRESETS[:25]]
+        return _localize_labels([_truncate_choice(lbl, val) for lbl, val in AUTOCOMPLETE_PRESETS[:25]], lang)
 
     clean_norm = _normalize_search_text(clean_raw)
     local_matches, has_exact = _rank_local_presets(clean_norm, live_crypto_symbols=live_crypto_symbols)
@@ -356,6 +368,6 @@ async def get_symbol_autocomplete_async(
         val.upper() == clean_raw or (val.upper().endswith(".IS") and val.upper()[:-3] == clean_raw)
         for _, val in merged
     ):
-        merged.insert(0, _truncate_choice(f"Özel Sembol: {clean_raw}", clean_raw))
+        merged.insert(0, _truncate_choice(t(lang, "custom_symbol", symbol=clean_raw), clean_raw))
 
-    return merged[:25]
+    return _localize_labels(merged[:25], lang)

@@ -363,6 +363,6 @@ async def test_discord_providers_format_zero_sub_1e8_negative_and_nonfinite_pric
     assert sent_embeds[0].fields[0].value == "`$0.00`"
     assert sent_embeds[1].fields[0].value == "`$0.000000001`"
     assert sent_embeds[2].fields[0].value == "`-$5.0000`"
-    assert [f for f in sent_embeds[3].fields if f.name == "💵 Fiyat"] == []
+    assert [f for f in sent_embeds[3].fields if f.name == "💵 Price"] == []
 
     await webhook.close()

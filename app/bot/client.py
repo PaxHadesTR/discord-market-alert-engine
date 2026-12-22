@@ -11,6 +11,16 @@ from discord import app_commands
 from discord.ext import commands
 from app.config import Settings
 from app.database.db import AlertRecord
+from app.i18n import (
+    ENGLISH,
+    LEGACY_LANGUAGE,
+    CommandTranslator,
+    alert_language,
+    forced_language,
+    interaction_language,
+    server_language,
+    t,
+)
 from app.routes.health import _redact_sensitive_text
 from app.market_data.symbols import (
     classify_and_normalize,
@@ -49,10 +59,10 @@ def _sanitize_mentions(text: str) -> str:
     return escaped.replace("<@", "<\u200b@")
 
 
-def format_price(price: Optional[float]) -> str:
+def format_price(price: Optional[float], lang: str = LEGACY_LANGUAGE) -> str:
     """Format price nicely for both small crypto fractions and large indices."""
     if price is None or isinstance(price, bool) or not isinstance(price, (int, float)) or not math.isfinite(price):
-        return "*Alınamadı*"
+        return t(lang, "price_unavailable")
     if price == 0:
         return "$0.00"
     abs_price = abs(price)
@@ -143,34 +153,36 @@ async def symbol_autocomplete_handler(interaction: discord.Interaction, current:
         current,
         yahoo_feed=yahoo_feed,
         live_crypto_symbols=live_crypto_symbols,
+        lang=interaction_language(interaction),
     )
     return [app_commands.Choice(name=label[:100], value=val[:100]) for label, val in suggestions[:25]]
 
 
-class RearmAlertModal(discord.ui.Modal, title="🔄 Alarmı Yeniden Kur"):
+class RearmAlertModal(discord.ui.Modal):
     """Interactive modal allowing the user to set a new target price or percent on rearm."""
 
-    target_price = discord.ui.TextInput(
-        label="Hedef Fiyat veya Değişim",
-        placeholder="Örn: 72000, 150.5, +5%, -3%, 70k",
-        required=True,
-        max_length=30,
-    )
-    note = discord.ui.TextInput(
-        label="Hatırlatıcı Not (İsteğe Bağlı)",
-        placeholder="Örn: Direnç kırılımı, kâr al...",
-        required=False,
-        max_length=150,
-        style=discord.TextStyle.short,
-    )
-
-    def __init__(self, engine: AutonomousAlertEngine, alert: AlertRecord):
-        super().__init__()
+    def __init__(self, engine: AutonomousAlertEngine, alert: AlertRecord, lang: str = LEGACY_LANGUAGE):
+        super().__init__(title=t(lang, "modal_title"))
         self.engine = engine
         self.alert = alert
-        self.target_price.default = f"{alert.target_price:g}"[:30]
-        if alert.note:
-            self.note.default = str(alert.note)[:MAX_ALERT_NOTE_LENGTH]
+        self.lang = lang
+        self.target_price = discord.ui.TextInput(
+            label=t(lang, "modal_target"),
+            placeholder=t(lang, "modal_target_hint"),
+            default=f"{alert.target_price:g}"[:30],
+            required=True,
+            max_length=30,
+        )
+        self.note = discord.ui.TextInput(
+            label=t(lang, "modal_note"),
+            placeholder=t(lang, "modal_note_hint"),
+            default=str(alert.note)[:MAX_ALERT_NOTE_LENGTH] if alert.note else None,
+            required=False,
+            max_length=150,
+            style=discord.TextStyle.short,
+        )
+        self.add_item(self.target_price)
+        self.add_item(self.note)
 
     async def on_submit(self, interaction: discord.Interaction):
         await safe_defer(interaction, ephemeral=True)
@@ -183,24 +195,35 @@ class RearmAlertModal(discord.ui.Modal, title="🔄 Alarmı Yeniden Kur"):
             target_price=self.target_price.value.strip(),
             note=self.note.value.strip() or None,
             notify_dm=self.alert.notify_dm,
+            lang=self.lang,
         )
         if success and new_record:
             await safe_followup_send(
                 interaction,
-                content=(
-                    f"✅ **{new_record.symbol}** için alarm yeniden aktif edildi!\n"
-                    f"🎯 **Hedef:** `{format_price(new_record.target_price)}` | 📊 **Yön:** `{new_record.direction}` | 🆔 ID: `#{new_record.id}`"
+                content=t(
+                    self.lang,
+                    "rearm_done",
+                    symbol=new_record.symbol,
+                    target=format_price(new_record.target_price, self.lang),
+                    direction=new_record.direction,
+                    id=new_record.id,
                 ),
                 ephemeral=True,
             )
         else:
-            await safe_followup_send(interaction, content=f"❌ Alarm kurulamadı: {msg}", ephemeral=True)
+            await safe_followup_send(interaction, content=t(self.lang, "rearm_failed", reason=msg), ephemeral=True)
 
 
 class AlertDeleteDropdown(discord.ui.Select):
     """Dropdown menu to select and delete an alert with a single click."""
 
-    def __init__(self, engine: AutonomousAlertEngine, alerts: List[AlertRecord], user_id: str):
+    def __init__(
+        self,
+        engine: AutonomousAlertEngine,
+        alerts: List[AlertRecord],
+        user_id: str,
+        lang: str = LEGACY_LANGUAGE,
+    ):
         self.engine = engine
         self.user_id = user_id
 
@@ -208,15 +231,15 @@ class AlertDeleteDropdown(discord.ui.Select):
         for a in alerts[:25]:  # Discord select menu max is 25 items
             options.append(
                 discord.SelectOption(
-                    label=_truncate_text(f"ID #{a.id} • {a.symbol} ({format_price(a.target_price)})", 100),
+                    label=_truncate_text(f"ID #{a.id} • {a.symbol} ({format_price(a.target_price, lang)})", 100),
                     value=str(a.id)[:100],
-                    description=_truncate_text(f"{a.direction} | Başlangıç: {format_price(a.initial_price)}", 100),
+                    description=_truncate_text(f"{a.direction} | " + t(lang, "dropdown_initial", price=format_price(a.initial_price, lang)), 100),
                     emoji="🗑",
                 )
             )
 
         super().__init__(
-            placeholder="Silmek istediğiniz alarmı seçin...",
+            placeholder=t(lang, "dropdown_placeholder"),
             min_values=1,
             max_values=1,
             options=options,
@@ -224,8 +247,9 @@ class AlertDeleteDropdown(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction):
+        lang = interaction_language(interaction)
         if str(interaction.user.id) != self.user_id:
-            await interaction.response.send_message("❌ Sadece kendi alarmlarınızı silebilirsiniz.", ephemeral=True)
+            await interaction.response.send_message(t(lang, "dropdown_not_yours"), ephemeral=True)
             return
 
         alert_id = int(self.values[0])
@@ -233,19 +257,25 @@ class AlertDeleteDropdown(discord.ui.Select):
         if success:
             self.disabled = True
             await interaction.response.edit_message(view=self.view)
-            await safe_followup_send(interaction, content=f"✅ `#{alert_id}` ID'li alarm başarıyla iptal edildi ve silindi.", ephemeral=True)
+            await safe_followup_send(interaction, content=t(lang, "dropdown_done", id=alert_id), ephemeral=True)
         else:
-            await interaction.response.send_message("❌ Alarm silinirken bir hata oluştu veya zaten silinmiş.", ephemeral=True)
+            await interaction.response.send_message(t(lang, "dropdown_failed"), ephemeral=True)
 
 
 class AlertListView(discord.ui.View):
     """View container for /alert list with delete dropdown."""
 
-    def __init__(self, engine: AutonomousAlertEngine, alerts: List[AlertRecord], user_id: str):
+    def __init__(
+        self,
+        engine: AutonomousAlertEngine,
+        alerts: List[AlertRecord],
+        user_id: str,
+        lang: str = LEGACY_LANGUAGE,
+    ):
         super().__init__(timeout=120)
         active_alerts = [a for a in alerts if a.status == "ACTIVE"]
         if active_alerts:
-            self.add_item(AlertDeleteDropdown(engine, active_alerts, user_id))
+            self.add_item(AlertDeleteDropdown(engine, active_alerts, user_id, lang))
 
 
 class RearmAlertButton(
@@ -254,11 +284,11 @@ class RearmAlertButton(
 ):
     """Stateless persistent button that resolves AlertRecord from SQLite across bot restarts."""
 
-    def __init__(self, alert_id: int) -> None:
+    def __init__(self, alert_id: int, lang: str = LEGACY_LANGUAGE) -> None:
         self.alert_id = alert_id
         super().__init__(
             discord.ui.Button(
-                label="🔄 Yeniden Kur",
+                label=t(lang, "button_rearm"),
                 style=discord.ButtonStyle.green,
                 custom_id=f"btn_rearm:{alert_id}",
             )
@@ -271,9 +301,10 @@ class RearmAlertButton(
         item: discord.ui.Button,
         match: re.Match[str],
     ) -> "RearmAlertButton":
-        return cls(int(match["id"]))
+        return cls(int(match["id"]), interaction_language(interaction))
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        lang = interaction_language(interaction)
         view = self.view
         engine: Optional[AutonomousAlertEngine] = getattr(view, "engine", None) or getattr(
             interaction.client, "engine", None
@@ -283,17 +314,17 @@ class RearmAlertButton(
             alert = await engine.db.get_alert_by_id(self.alert_id)
         if engine is None or alert is None:
             await interaction.response.send_message(
-                "ℹ️ Bu alarm kaydı artık bulunamadı (silinmiş veya temizlenmiş olabilir).",
+                t(lang, "button_alert_missing"),
                 ephemeral=True,
             )
             return
         if str(interaction.user.id) != str(alert.user_id):
             await interaction.response.send_message(
-                "❌ Bu alarm sadece sahibi tarafından yönetilebilir.",
+                t(lang, "button_not_owner"),
                 ephemeral=True,
             )
             return
-        await interaction.response.send_modal(RearmAlertModal(engine, alert))
+        await interaction.response.send_modal(RearmAlertModal(engine, alert, lang))
 
 
 class DismissAlertButton(
@@ -302,11 +333,11 @@ class DismissAlertButton(
 ):
     """Stateless persistent dismiss button working even after bot restarts."""
 
-    def __init__(self, alert_id: int) -> None:
+    def __init__(self, alert_id: int, lang: str = LEGACY_LANGUAGE) -> None:
         self.alert_id = alert_id
         super().__init__(
             discord.ui.Button(
-                label="🗑 Kapat",
+                label=t(lang, "button_dismiss"),
                 style=discord.ButtonStyle.secondary,
                 custom_id=f"btn_dismiss:{alert_id}",
             )
@@ -319,9 +350,10 @@ class DismissAlertButton(
         item: discord.ui.Button,
         match: re.Match[str],
     ) -> "DismissAlertButton":
-        return cls(int(match["id"]))
+        return cls(int(match["id"]), interaction_language(interaction))
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        lang = interaction_language(interaction)
         view = self.view
         engine: Optional[AutonomousAlertEngine] = getattr(view, "engine", None) or getattr(
             interaction.client, "engine", None
@@ -331,7 +363,7 @@ class DismissAlertButton(
             alert = await engine.db.get_alert_by_id(self.alert_id)
         if alert is not None and str(interaction.user.id) != str(alert.user_id):
             await interaction.response.send_message(
-                "❌ Bu alarm sadece sahibi tarafından yönetilebilir.",
+                t(lang, "button_not_owner"),
                 ephemeral=True,
             )
             return
@@ -346,7 +378,7 @@ class DismissAlertButton(
             disabled_view = discord.ui.View(timeout=0)
             disabled_view.add_item(
                 discord.ui.Button(
-                    label="🔄 Yeniden Kur",
+                    label=t(lang, "button_rearm"),
                     style=discord.ButtonStyle.green,
                     custom_id=f"btn_rearm:{self.alert_id}",
                     disabled=True,
@@ -354,7 +386,7 @@ class DismissAlertButton(
             )
             disabled_view.add_item(
                 discord.ui.Button(
-                    label="🗑 Kapat",
+                    label=t(lang, "button_dismiss"),
                     style=discord.ButtonStyle.secondary,
                     custom_id=f"btn_dismiss:{self.alert_id}",
                     disabled=True,
@@ -366,177 +398,80 @@ class DismissAlertButton(
 class AlertActionView(discord.ui.View):
     """Interactive Discord buttons attached to triggered alert messages."""
 
-    def __init__(self, engine: AutonomousAlertEngine, alert: AlertRecord):
+    def __init__(self, engine: AutonomousAlertEngine, alert: AlertRecord, lang: str = LEGACY_LANGUAGE):
         super().__init__(timeout=3600)
         self.engine = engine
         self.alert = alert
-        self.rearm_button = RearmAlertButton(alert.id)
-        self.dismiss_button = DismissAlertButton(alert.id)
+        self.rearm_button = RearmAlertButton(alert.id, lang)
+        self.dismiss_button = DismissAlertButton(alert.id, lang)
         self.add_item(self.rearm_button)
         self.add_item(self.dismiss_button)
+
+
+# category -> (color, emoji, has a description, [(field name, field value key)]).
+# A field name is either a translation key or a literal command name.
+_HELP_CATEGORIES = {
+    "overview": (0x00D26A, "🚀", True, [("help_overview_name", "help_overview_value")]),
+    "alerts": (0x3399FF, "🎯", True, [
+        ("🟢 /alert set", "help_alerts_set"),
+        ("📋 /alert list", "help_alerts_list"),
+        ("🗑 /alert clear", "help_alerts_clear"),
+        ("❌ /alert delete", "help_alerts_delete"),
+    ]),
+    "market": (0xF1C40F, "💰", False, [
+        ("🔍 /price", "help_market_price"),
+        ("⭐ /watchlist show", "help_market_show"),
+        ("➕ /watchlist add & remove", "help_market_edit"),
+    ]),
+    "symbols": (0x9B59B6, "📊", True, [
+        ("help_symbols_crypto", "help_symbols_crypto_value"),
+        ("help_symbols_stocks", "help_symbols_stocks_value"),
+        ("help_symbols_bist", "help_symbols_bist_value"),
+        ("help_symbols_other", "help_symbols_other_value"),
+    ]),
+    "tradingview": (0x1E88E5, "🔔", True, [
+        ("help_tradingview_url", "help_tradingview_url_value"),
+        ("help_tradingview_json", "help_tradingview_json_value"),
+        ("help_tradingview_text", "help_tradingview_text_value"),
+    ]),
+}
+
+
+def build_help_embed(category: str, lang: str) -> discord.Embed:
+    """Build the /help page of one category."""
+    color, _, has_description, fields = _HELP_CATEGORIES[category]
+    embed = discord.Embed(
+        title=t(lang, f"help_{category}_title"),
+        description=t(lang, f"help_{category}_description") if has_description else None,
+        color=color,
+    )
+    for name, value_key in fields:
+        embed.add_field(name=t(lang, name) if name.startswith("help_") else name, value=t(lang, value_key), inline=False)
+    embed.set_footer(text=t(lang, "help_category_footer"))
+    return embed
 
 
 class HelpCategorySelect(discord.ui.Select):
     """Interactive help dropdown switching between topic embeds."""
 
-    def __init__(self):
+    def __init__(self, lang: str = LEGACY_LANGUAGE):
+        self.lang = lang
         options = [
-            discord.SelectOption(label="Genel Bakış & Hızlı Başlangıç", value="overview", emoji="🚀"),
-            discord.SelectOption(label="Fiyat Alarmları (/alert)", value="alerts", emoji="🎯"),
-            discord.SelectOption(label="Fiyat & Takip Listesi (/price, /watchlist)", value="market", emoji="💰"),
-            discord.SelectOption(label="Desteklenen Semboller & Örnekler", value="symbols", emoji="📊"),
-            discord.SelectOption(label="TradingView Webhook Entegrasyonu", value="tradingview", emoji="🔔"),
+            discord.SelectOption(label=t(lang, f"help_option_{category}"), value=category, emoji=emoji)
+            for category, (_, emoji, _, _) in _HELP_CATEGORIES.items()
         ]
-        super().__init__(placeholder="Bir yardım kategorisi seçin...", min_values=1, max_values=1, options=options)
+        super().__init__(placeholder=t(lang, "help_placeholder"), min_values=1, max_values=1, options=options)
 
     async def callback(self, interaction: discord.Interaction):
-        cat = self.values[0]
-        if cat == "overview":
-            embed = discord.Embed(
-                title="🚀 TradingView & Autonomous Market Bot Rehberi",
-                description=(
-                    "Bu bot; Kripto, Borsa İstanbul (BIST), Emtia (Altın, Petrol), Dünya Endeksleri ve Döviz kurlarını "
-                    "7/24 otonom olarak takip eden ve TradingView webhook sinyallerini Discord kanalınıza ileten profesyonel bir asistandır."
-                ),
-                color=0x00D26A,
-            )
-            embed.add_field(
-                name="⚡ Temel Yetenekler",
-                value=(
-                    "• **Otonom Fiyat Alarmları:** İstediğiniz fiyata veya yüzdesel değişime (`+5%`, `-3%`) alarm kurun.\n"
-                    "• **Geniş Varlık Yelpazesi:** 210+ Kripto, 560+ BIST hissesi, 390+ ABD/Global hisse & ETF (`MU`, `SPCX`, `NVDA`, `SMH`, `IBIT`), Altın, Petrol, Döviz ve canlı global arama.\n"
-                    "• **Kişisel Takip Listesi:** `/watchlist` ile portföyünüzün anlık değerlerini tek ekranda görün.\n"
-                    "• **Özel Mesaj (DM) Desteği:** Alarmları sunucu yerine doğrudan özel mesajla alın.\n"
-                    "• **TradingView Köprüsü:** Pine Script ve TradingView strateji sinyallerini anında iletin."
-                ),
-                inline=False,
-            )
-        elif cat == "alerts":
-            embed = discord.Embed(
-                title="🎯 Fiyat Alarmı Komutları (/alert)",
-                description="İstediğiniz varlık için anlık fiyat takip alarmları oluşturun ve yönetin:",
-                color=0x3399FF,
-            )
-            embed.add_field(
-                name="🟢 /alert set",
-                value=(
-                    "Yeni bir alarm kurar.\n"
-                    "• **Fiyat Örnekleri:** `70000`, `150.5`, `310,50`, `70k`\n"
-                    "• **Yüzdesel Hedef:** `+5%` (anlık fiyattan %5 yukarı), `-3%` (%3 düşüş)\n"
-                    "• **Parametreler:** `symbol`, `target_price`, `note` (isteğe bağlı), `dm: True` (isteğe bağlı)"
-                ),
-                inline=False,
-            )
-            embed.add_field(
-                name="📋 /alert list",
-                value="Kurduğunuz alarmları, anlık piyasa fiyatını ve hedefe olan mesafeyi listeler. Açılır menüden tek tıkla silebilirsiniz.",
-                inline=False,
-            )
-            embed.add_field(
-                name="🗑 /alert clear",
-                value="Tetiklenmiş eski alarmlarınızı veya tüm alarmlarınızı topluca temizler.",
-                inline=False,
-            )
-            embed.add_field(
-                name="❌ /alert delete",
-                value="Belirli bir alarmı ID numarasıyla iptal eder (Örn: `/alert delete alert_id:5`).",
-                inline=False,
-            )
-        elif cat == "market":
-            embed = discord.Embed(
-                title="💰 Fiyat Sorgulama & Takip Listesi",
-                color=0xF1C40F,
-            )
-            embed.add_field(
-                name="🔍 /price",
-                value=(
-                    "Herhangi bir sembolün güncel fiyatını anında sorgular.\n"
-                    "• **Örnekler:** `/price symbol:BTC`, `/price symbol:THYAO`, `/price symbol:GOLD`, `/price symbol:NASDAQ`"
-                ),
-                inline=False,
-            )
-            embed.add_field(
-                name="⭐ /watchlist show",
-                value="Kişisel listenizdeki tüm hisse, kripto ve emtiaların güncel fiyatlarını tablo halinde gösterir.",
-                inline=False,
-            )
-            embed.add_field(
-                name="➕ /watchlist add & remove",
-                value=(
-                    "• `/watchlist add symbol:BTC` -> Takip listenize ekler.\n"
-                    "• `/watchlist remove symbol:BTC` -> Listenizden çıkarır."
-                ),
-                inline=False,
-            )
-        elif cat == "symbols":
-            embed = discord.Embed(
-                title="📊 Desteklenen Sembol Formatları",
-                description="Sembolleri yazarken Discord otomatik tamamlama (Autocomplete) önerilerini kullanabilirsiniz:",
-                color=0x9B59B6,
-            )
-            embed.add_field(
-                name="🪙 Kripto Paralar (Binance + Yahoo)",
-                value="`BTC`, `ETH`, `SOL`, `HYPE`, `PEPE`, `SUI`, `AVAX`, `DOGE`, `XRP`, `RENDER`, `TAO`, `NEAR`, `PAXG`, `TON`, `KAS`, `XMR` vb. (Tüm 500+ Binance USDT paritesi canlı desteklenir).",
-                inline=False,
-            )
-            embed.add_field(
-                name="🇺🇸 ABD, Global Hisseler & ETF'ler",
-                value="`NVDA`, `MU` (Micron), `SPCX` (SpaceX), `AAPL`, `TSLA`, `MSFT`, `PLTR`, `AMD`, `RKLB`, `ASTS`, `OKLO`, `IONQ`, `SMH`, `IBIT`, `RHM.DE`, `MC.PA` vb. (Borsa öneki destekli: `NASDAQ:DASH`, `NYSE:AR`).",
-                inline=False,
-            )
-            embed.add_field(
-                name="🇹🇷 Borsa İstanbul (560+ BIST Hissesi)",
-                value="`THYAO`, `ASELS`, `GARAN`, `EREGL`, `SISE`, `KCHOL`, `TUPRS`, `DOAS`, `ASTOR`, `TRALT`, `XU100`, `XU030` vb. (Sonuna `.IS` yazmanız gerekmez; `BIST:LINK` desteklenir).",
-                inline=False,
-            )
-            embed.add_field(
-                name="🏆 Emtialar & 🌐 Dünya Endeksleri & 💱 Döviz",
-                value="`GOLD`/`ALTIN`, `SILVER`/`GUMUS`, `BRENT`, `WTI`, `NATGAS`, `COPPER`, `NASDAQ`, `SP500`, `DJI`, `SOX`, `DAX`, `DXY`, `VIX`, `US10Y`, `USDTRY`, `EURTRY`, `EURUSD` (90+ döviz çifti).",
-                inline=False,
-            )
-        elif cat == "tradingview":
-            embed = discord.Embed(
-                title="🔔 TradingView Webhook Kurulumu",
-                description="TradingView alarmlarınızı bot üzerinden Discord'a yönlendirmek için:",
-                color=0x1E88E5,
-            )
-            embed.add_field(
-                name="1. Webhook URL Formatı",
-                value="`https://sizin-coolify-domaininiz.com/webhook/GIZLI_TOKENINIZ`\n*(Veya `?secret=GIZLI_TOKENINIZ` şeklinde)*",
-                inline=False,
-            )
-            embed.add_field(
-                name="2. TradingView Alarm Mesajı (JSON Şablonu)",
-                value=(
-                    "```json\n"
-                    "{\n"
-                    '  "ticker": "{{ticker}}",\n'
-                    '  "action": "{{strategy.order.action}}",\n'
-                    '  "price": {{close}},\n'
-                    '  "strategy": "SuperTrend 15m",\n'
-                    '  "timeframe": "{{interval}}",\n'
-                    '  "message": "Kesişim sinyali gerçekleşti!"\n'
-                    "}\n"
-                    "```"
-                ),
-                inline=False,
-            )
-            embed.add_field(
-                name="3. Düz Metin Desteği",
-                value="JSON kullanmak istemiyorsanız TradingView mesajına doğrudan `BTCUSDT BUY 68500 Kırılım` yazabilirsiniz.",
-                inline=False,
-            )
-
-        embed.set_footer(text="Daha fazla yardım için /help komutunu tekrar çalıştırabilirsiniz.")
-        await interaction.response.edit_message(embed=embed, view=self.view)
+        await interaction.response.edit_message(embed=build_help_embed(self.values[0], self.lang), view=self.view)
 
 
 class HelpView(discord.ui.View):
     """View containing the help category dropdown."""
 
-    def __init__(self):
+    def __init__(self, lang: str = LEGACY_LANGUAGE):
         super().__init__(timeout=180)
-        self.add_item(HelpCategorySelect())
+        self.add_item(HelpCategorySelect(lang))
 
 
 _commands_synced_globally: bool = False
@@ -597,6 +532,8 @@ class DiscordAlertBot(commands.Bot):
         self.add_dynamic_items(RearmAlertButton, DismissAlertButton)
         self._register_commands()
         self._setup_error_handler()
+        if forced_language(self.settings) is None:
+            await self.tree.set_translator(CommandTranslator())
         if not _commands_synced_globally:
             try:
                 synced = await self.tree.sync()
@@ -618,18 +555,15 @@ class DiscordAlertBot(commands.Bot):
                 safe_error,
                 exc_info=(safe_error == " ".join(str(error).splitlines()).strip()),
             )
+            lang = interaction_language(interaction)
             err_str = str(error)
             is_proxy_err = "503" in err_str or "ClientHttpProxyError" in err_str or "Proxy" in err_str or "Cannot connect to host" in err_str
 
             if is_proxy_err:
                 proxy_label = _redact_sensitive_text(self.active_proxy) if self.active_proxy else "proxy"
-                msg = (
-                    "⚠️ **Geçici Proxy Bağlantı Hatası (503):**\n"
-                    f"> Discord proxy bağlantısında (`{proxy_label}`) anlık bir rota yenilenmesi veya kesinti yaşandı.\n"
-                    "> Lütfen **5-10 saniye bekleyip komutu tekrar deneyin**. Sorun devam ederse sunucudaki `spoof-dpi` / `warp` konteynerlerini kontrol edin."
-                )
+                msg = t(lang, "error_proxy", proxy=proxy_label)
             else:
-                msg = "⚠️ Komut işlenirken beklenmeyen bir hata oluştu. Lütfen tekrar deneyin."
+                msg = t(lang, "error_unexpected")
 
             msg = _truncate_text(_sanitize_mentions(msg), MAX_DISCORD_CONTENT_LENGTH)
 
@@ -653,7 +587,7 @@ class DiscordAlertBot(commands.Bot):
             await self.change_presence(
                 activity=discord.Activity(
                     type=discord.ActivityType.watching,
-                    name="Piyasalar | /alert | /help",
+                    name=t(server_language(self.settings), "presence"),
                 ),
                 status=discord.Status.online,
             )
@@ -674,16 +608,22 @@ class DiscordAlertBot(commands.Bot):
 
     def _register_commands(self) -> None:
         """Define all slash commands and command groups."""
-        alert_group = app_commands.Group(name="alert", description="Fiyat alarmı kurma, listeleme ve yönetme komutları")
-        watchlist_group = app_commands.Group(name="watchlist", description="Kişisel varlık takip listesi komutları")
+        # Discord shows these English defaults unless CommandTranslator supplies the user's language
+        base_lang = forced_language(self.settings) or ENGLISH
+
+        def text(key: str) -> app_commands.locale_str:
+            return app_commands.locale_str(t(base_lang, key), key=key)
+
+        alert_group = app_commands.Group(name="alert", description=text("cmd_alert"))
+        watchlist_group = app_commands.Group(name="watchlist", description=text("cmd_watchlist"))
 
         # --- /alert set ---
-        @alert_group.command(name="set", description="Yeni bir fiyat alarmı kurar (Kripto, BIST, Altın, Döviz, Endeks)")
+        @alert_group.command(name="set", description=text("cmd_set"))
         @app_commands.describe(
-            symbol="İşlem çifti veya sembol (Örn: BTC, THYAO, USDTRY, NASDAQ, GOLD)",
-            target_price="Hedef fiyat veya yüzde (Örn: 70000, 150.5, +5%, -3%, 70k)",
-            note="Alarm için isteğe bağlı hatırlatıcı not",
-            dm="Tetiklendiğinde doğrudan özel mesaj (DM) ile bildirilsin mi? (Varsayılan: Hayır)",
+            symbol=text("cmd_set_symbol"),
+            target_price=text("cmd_set_target"),
+            note=text("cmd_set_note"),
+            dm=text("cmd_set_dm"),
         )
         @app_commands.autocomplete(symbol=symbol_autocomplete_handler)
         async def set_alert(
@@ -695,6 +635,7 @@ class DiscordAlertBot(commands.Bot):
         ):
             await safe_defer(interaction, ephemeral=False)
             bounded_symbol = str(symbol).strip()[:MAX_SYMBOL_INPUT_LENGTH]
+            lang = interaction_language(interaction)
             bounded_target = str(target_price).strip()[:MAX_SYMBOL_INPUT_LENGTH]
             bounded_note = note.strip()[:MAX_ALERT_NOTE_LENGTH] if isinstance(note, str) and note.strip() else None
 
@@ -707,6 +648,7 @@ class DiscordAlertBot(commands.Bot):
                 target_price=bounded_target,
                 note=bounded_note,
                 notify_dm=bool(dm),
+                lang=lang,
             )
 
             if not success or not record:
@@ -718,33 +660,33 @@ class DiscordAlertBot(commands.Bot):
                 )
                 return
 
-            direction_tr = "🟢 Yükseliş Kırılımı (ABOVE)" if record.direction == "ABOVE" else "🔴 Düşüş Kırılımı (BELOW)"
-            dm_badge = " • 📬 DM Bildirimi Aktif" if record.notify_dm else ""
+            direction_label = "🟢 " + t(lang, "direction_above") if record.direction == "ABOVE" else "🔴 " + t(lang, "direction_below")
+            dm_badge = t(lang, "set_dm_badge") if record.notify_dm else ""
             if record.initial_price > 0 and math.isfinite(record.initial_price):
                 pct_distance = ((record.target_price - record.initial_price) / record.initial_price) * 100
-                target_field_val = f"`{format_price(record.target_price)}` (`{pct_distance:+.2f}%`)"
+                target_field_val = f"`{format_price(record.target_price, lang)}` (`{pct_distance:+.2f}%`)"
             else:
-                target_field_val = f"`{format_price(record.target_price)}`"
+                target_field_val = f"`{format_price(record.target_price, lang)}`"
 
             embed = discord.Embed(
-                title=_truncate_text(f"🎯 Alarm Kuruldu: {record.symbol}", MAX_EMBED_TITLE_LENGTH),
+                title=_truncate_text(t(lang, "set_title", symbol=record.symbol), MAX_EMBED_TITLE_LENGTH),
                 color=0x00FF88 if record.direction == "ABOVE" else 0xFF3366,
                 timestamp=datetime.fromisoformat(record.created_at),
             )
-            embed.add_field(name="💵 Güncel Fiyat", value=f"`{format_price(record.initial_price)}`", inline=True)
+            embed.add_field(name=t(lang, "set_current_price"), value=f"`{format_price(record.initial_price, lang)}`", inline=True)
             embed.add_field(
-                name="🎯 Hedef Fiyat",
+                name=t(lang, "target_price"),
                 value=_truncate_text(target_field_val, MAX_EMBED_FIELD_VALUE_LENGTH),
                 inline=True,
             )
-            embed.add_field(name="📊 Beklenen Yön", value=f"`{direction_tr}`", inline=False)
+            embed.add_field(name=t(lang, "set_direction"), value=f"`{direction_label}`", inline=False)
             if record.note:
                 embed.add_field(
-                    name="📝 Not",
+                    name=t(lang, "set_note"),
                     value=_truncate_text(f"> {record.note}", MAX_EMBED_FIELD_VALUE_LENGTH),
                     inline=False,
                 )
-            embed.set_footer(text=f"Alarm ID: #{record.id} • {record.asset_type}{dm_badge}")
+            embed.set_footer(text=t(lang, "set_footer", id=record.id, asset_type=record.asset_type, dm_badge=dm_badge))
 
             await safe_followup_send(
                 interaction,
@@ -754,24 +696,25 @@ class DiscordAlertBot(commands.Bot):
             )
 
         # --- /alert list ---
-        @alert_group.command(name="list", description="Kurduğunuz alarmları listeler ve tek tıkla silme menüsü sunar")
-        @app_commands.describe(status="Listelenecek alarm durumu (Varsayılan: Sadece aktifler)")
+        @alert_group.command(name="list", description=text("cmd_list"))
+        @app_commands.describe(status=text("cmd_list_status"))
         @app_commands.choices(status=[
-            app_commands.Choice(name="🟢 Aktif Alarmlar", value="ACTIVE"),
-            app_commands.Choice(name="⚡ Tetiklenmiş Alarmlar", value="TRIGGERED"),
-            app_commands.Choice(name="📋 Tüm Alarmlar", value="ALL"),
+            app_commands.Choice(name=text("choice_list_active"), value="ACTIVE"),
+            app_commands.Choice(name=text("choice_list_triggered"), value="TRIGGERED"),
+            app_commands.Choice(name=text("choice_list_all"), value="ALL"),
         ])
         async def list_alerts(interaction: discord.Interaction, status: Optional[str] = "ACTIVE"):
             await safe_defer(interaction, ephemeral=True)
+            lang = interaction_language(interaction)
             filter_status = None if status == "ALL" else status
             alerts = await self.engine.db.get_user_alerts(user_id=str(interaction.user.id), status=filter_status)
 
             if not alerts:
-                await safe_followup_send(interaction, content="📭 Bu kategoride kayıtlı alarmınız bulunmamaktadır.", ephemeral=True)
+                await safe_followup_send(interaction, content=t(lang, "list_empty"), ephemeral=True)
                 return
 
             embed = discord.Embed(
-                title=f"📋 Alarmlarınız ({len(alerts)} adet)",
+                title=t(lang, "list_title", count=len(alerts)),
                 color=0x3399FF,
             )
 
@@ -797,70 +740,77 @@ class DiscordAlertBot(commands.Bot):
                 arrow = "⬆️" if a.direction == "ABOVE" else "⬇️"
                 note_str = f"\n> 📝 *{a.note}*" if a.note else ""
                 dm_str = " 📬" if a.notify_dm else ""
+                initial_str = t(lang, "list_initial", price=format_price(a.initial_price, lang))
 
                 current_price = prices_by_symbol.get(a.symbol) if a.status == "ACTIVE" else None
                 if current_price is not None and math.isfinite(current_price) and current_price > 0 and a.status == "ACTIVE":
                     pct_distance = ((a.target_price - current_price) / current_price) * 100
-                    dist_str = f" (Fark: `{pct_distance:+.2f}%`)"
-                    price_line = f"Anlık: `{format_price(current_price)}`{dist_str} | Başlangıç: `{format_price(a.initial_price)}`"
+                    dist_str = t(lang, "list_distance", distance=f"{pct_distance:+.2f}")
+                    price_line = t(lang, "list_now", price=format_price(current_price, lang)) + dist_str + " | " + initial_str
                 else:
-                    price_line = f"Başlangıç: `{format_price(a.initial_price)}`"
+                    price_line = initial_str
 
                 embed.add_field(
                     name=_truncate_text(
-                        f"{status_icon} ID `#{a.id}`: {a.symbol} {arrow} `{format_price(a.target_price)}`{dm_str}",
+                        f"{status_icon} ID `#{a.id}`: {a.symbol} {arrow} `{format_price(a.target_price, lang)}`{dm_str}",
                         MAX_EMBED_FIELD_NAME_LENGTH,
                     ),
-                    value=_truncate_text(f"Durum: `{a.status}` | {price_line}{note_str}", MAX_EMBED_FIELD_VALUE_LENGTH),
+                    value=_truncate_text(
+                        t(lang, "list_status", status=a.status) + f" | {price_line}{note_str}",
+                        MAX_EMBED_FIELD_VALUE_LENGTH,
+                    ),
                     inline=False,
                 )
 
             if len(alerts) > 15:
-                embed.set_footer(text=f"İlk 15 alarm listeleniyor. Toplam: {len(alerts)}")
+                embed.set_footer(text=t(lang, "list_footer", count=len(alerts)))
 
-            view = AlertListView(self.engine, alerts, str(interaction.user.id))
+            view = AlertListView(self.engine, alerts, str(interaction.user.id), lang)
             await safe_followup_send(interaction, embed=embed, view=view, ephemeral=True)
 
         # --- /alert clear ---
-        @alert_group.command(name="clear", description="Geçmiş veya tüm alarmlarınızı topluca temizler")
-        @app_commands.describe(scope="Temizlenecek alarm türü (Varsayılan: Sadece tetiklenmişler)")
+        @alert_group.command(name="clear", description=text("cmd_clear"))
+        @app_commands.describe(scope=text("cmd_clear_scope"))
         @app_commands.choices(scope=[
-            app_commands.Choice(name="⚡ Sadece Tetiklenmiş Alarmları Temizle", value="TRIGGERED"),
-            app_commands.Choice(name="🟢 Sadece Aktif Alarmları İptal Et", value="ACTIVE"),
-            app_commands.Choice(name="💥 TÜM Alarmlarımı Temizle (Aktif + Tetiklenmiş)", value="ALL"),
+            app_commands.Choice(name=text("choice_clear_triggered"), value="TRIGGERED"),
+            app_commands.Choice(name=text("choice_clear_active"), value="ACTIVE"),
+            app_commands.Choice(name=text("choice_clear_all"), value="ALL"),
         ])
         async def clear_alerts(interaction: discord.Interaction, scope: Optional[str] = "TRIGGERED"):
             await safe_defer(interaction, ephemeral=True)
+            lang = interaction_language(interaction)
             deleted_count = await self.engine.db.clear_user_alerts(user_id=str(interaction.user.id), status=scope)
             if deleted_count > 0:
-                scope_tr = "Tetiklenmiş" if scope == "TRIGGERED" else ("Aktif" if scope == "ACTIVE" else "Tüm")
-                await safe_followup_send(interaction, content=f"🗑 **{deleted_count}** adet {scope_tr} alarm başarıyla temizlendi.", ephemeral=True)
+                done_key = {"TRIGGERED": "clear_done_triggered", "ACTIVE": "clear_done_active"}.get(scope, "clear_done_all")
+                await safe_followup_send(interaction, content=t(lang, done_key, count=deleted_count), ephemeral=True)
             else:
-                await safe_followup_send(interaction, content="ℹ️ Temizlenecek uygun alarm bulunamadı.", ephemeral=True)
+                await safe_followup_send(interaction, content=t(lang, "clear_none"), ephemeral=True)
 
         # --- /alert delete ---
-        @alert_group.command(name="delete", description="Belirli bir alarmı ID ile iptal eder")
-        @app_commands.describe(alert_id="İptal edilecek alarm ID'si (Örn: 5)")
+        @alert_group.command(name="delete", description=text("cmd_delete"))
+        @app_commands.describe(alert_id=text("cmd_delete_id"))
         async def delete_alert(interaction: discord.Interaction, alert_id: int):
             await safe_defer(interaction, ephemeral=True)
+            lang = interaction_language(interaction)
             success = await self.engine.db.cancel_alert(alert_id=alert_id, user_id=str(interaction.user.id))
             if success:
-                await safe_followup_send(interaction, content=f"🗑 ID `#{alert_id}` numaralı alarm iptal edildi.", ephemeral=True)
+                await safe_followup_send(interaction, content=t(lang, "delete_done", id=alert_id), ephemeral=True)
             else:
-                await safe_followup_send(interaction, content=f"❌ `#{alert_id}` ID'li aktif bir alarmınız bulunamadı.", ephemeral=True)
+                await safe_followup_send(interaction, content=t(lang, "delete_not_found", id=alert_id), ephemeral=True)
 
         # --- /price ---
-        @self.tree.command(name="price", description="Herhangi bir sembolün güncel fiyatını sorgular")
-        @app_commands.describe(symbol="Sorgulanacak sembol (Örn: BTC, ETH, THYAO, GOLD, NASDAQ, DJI, USDTRY)")
+        @self.tree.command(name="price", description=text("cmd_price"))
+        @app_commands.describe(symbol=text("cmd_price_symbol"))
         @app_commands.autocomplete(symbol=symbol_autocomplete_handler)
         async def price_query(interaction: discord.Interaction, symbol: app_commands.Range[str, 1, 64]):
             await safe_defer(interaction, ephemeral=False)
             bounded_symbol = str(symbol).strip()[:MAX_SYMBOL_INPUT_LENGTH]
+            lang = interaction_language(interaction)
             norm_symbol, _ = classify_and_normalize(bounded_symbol)
             current_price = await self.engine.feed.get_current_price(bounded_symbol)
             if current_price is None:
                 safe_sym = _sanitize_mentions(bounded_symbol)
-                content = _truncate_text(f"❌ **{safe_sym}** için anlık fiyat alınamadı.", MAX_DISCORD_CONTENT_LENGTH)
+                content = _truncate_text(t(lang, "price_failed", symbol=safe_sym), MAX_DISCORD_CONTENT_LENGTH)
                 await safe_followup_send(
                     interaction,
                     content=content,
@@ -873,30 +823,31 @@ class DiscordAlertBot(commands.Bot):
                 display_title = f"{display_title} ({norm_symbol})"
 
             embed = discord.Embed(
-                title=_truncate_text(f"💰 Fiyat Bilgisi: {display_title}", MAX_EMBED_TITLE_LENGTH),
+                title=_truncate_text(t(lang, "price_title", symbol=display_title), MAX_EMBED_TITLE_LENGTH),
                 color=0x3399FF,
                 timestamp=datetime.now(),
             )
-            embed.add_field(name="Anlık Değer", value=f"`{format_price(current_price)}`", inline=True)
+            embed.add_field(name=t(lang, "price_value"), value=f"`{format_price(current_price, lang)}`", inline=True)
             await safe_followup_send(interaction, embed=embed)
 
         # --- /watchlist show ---
-        @watchlist_group.command(name="show", description="Kişisel takip listenizdeki tüm varlıkların anlık fiyatlarını gösterir")
+        @watchlist_group.command(name="show", description=text("cmd_watchlist_show"))
         async def watchlist_show(interaction: discord.Interaction):
             await safe_defer(interaction, ephemeral=False)
+            lang = interaction_language(interaction)
             symbols = await self.engine.db.get_user_watchlist(str(interaction.user.id))
 
             if not symbols:
                 await safe_followup_send(
                     interaction,
-                    content="📭 Takip listeniz boş! `/watchlist add symbol:BTC` komutu ile semboller ekleyebilirsiniz.",
+                    content=t(lang, "watchlist_empty"),
                     ephemeral=True,
                 )
                 return
 
             embed = discord.Embed(
-                title="⭐ Kişisel Takip Listeniz",
-                description="Listenizdeki varlıkların güncel anlık fiyatları:",
+                title=t(lang, "watchlist_title"),
+                description=t(lang, "watchlist_description"),
                 color=0xF1C40F,
                 timestamp=datetime.now(),
             )
@@ -915,27 +866,28 @@ class DiscordAlertBot(commands.Bot):
 
             for sym, res in zip(displayed_symbols, results):
                 price = None if isinstance(res, Exception) else res
-                embed.add_field(name=f"🔹 {sym}", value=f"`{format_price(price)}`", inline=True)
+                embed.add_field(name=f"🔹 {sym}", value=f"`{format_price(price, lang)}`", inline=True)
 
             if len(symbols) > MAX_WATCHLIST_ITEMS:
                 embed.set_footer(
-                    text=f"İlk {MAX_WATCHLIST_ITEMS} / {len(symbols)} varlık gösteriliyor (kısaltıldı) • /watchlist"
+                    text=t(lang, "watchlist_footer_truncated", shown=MAX_WATCHLIST_ITEMS, count=len(symbols))
                 )
             else:
-                embed.set_footer(text=f"Toplam: {len(symbols)} varlık • /watchlist")
+                embed.set_footer(text=t(lang, "watchlist_footer", count=len(symbols)))
             await safe_followup_send(interaction, embed=embed)
 
         # --- /watchlist add ---
-        @watchlist_group.command(name="add", description="Takip listenize yeni bir sembol ekler")
-        @app_commands.describe(symbol="Takip listesine eklenecek sembol (Örn: BTC, ETH, THYAO, GOLD)")
+        @watchlist_group.command(name="add", description=text("cmd_watchlist_add"))
+        @app_commands.describe(symbol=text("cmd_watchlist_add_symbol"))
         @app_commands.autocomplete(symbol=symbol_autocomplete_handler)
         async def watchlist_add(interaction: discord.Interaction, symbol: str):
             await safe_defer(interaction, ephemeral=True)
+            lang = interaction_language(interaction)
             norm_symbol, asset_type = classify_and_normalize(symbol)
             if not is_valid_yahoo_symbol(norm_symbol):
                 await safe_followup_send(
                     interaction,
-                    content="❌ Geçersiz sembol formatı. Lütfen geçerli bir sembol girin (örn: BTC, THYAO, GOLD).",
+                    content=t(lang, "watchlist_invalid"),
                     ephemeral=True,
                 )
                 return
@@ -959,71 +911,67 @@ class DiscordAlertBot(commands.Bot):
             if already_exists:
                 await safe_followup_send(
                     interaction,
-                    content=f"ℹ️ **{norm_symbol}** zaten takip listenizde kayıtlı.",
+                    content=t(lang, "watchlist_exists", symbol=norm_symbol),
                     ephemeral=True,
                 )
                 return
             if quota_reached:
                 await safe_followup_send(
                     interaction,
-                    content=f"❌ Takip listesi limitine ({MAX_WATCHLIST_ITEMS}) ulaştınız. Yeni sembol eklemek için önce `/watchlist remove` kullanın.",
+                    content=t(lang, "watchlist_full", limit=MAX_WATCHLIST_ITEMS),
                     ephemeral=True,
                 )
                 return
 
             if success:
                 price = await self.engine.feed.get_current_price(norm_symbol)
-                price_info = f" (Anlık: `{format_price(price)}`)" if price is not None else ""
+                price_info = t(lang, "watchlist_added_price", price=format_price(price, lang)) if price is not None else ""
                 await safe_followup_send(
                     interaction,
-                    content=f"⭐ **{norm_symbol}** takip listenize eklendi!{price_info}",
+                    content=t(lang, "watchlist_added", symbol=norm_symbol, price=price_info),
                     ephemeral=True,
                 )
             else:
                 await safe_followup_send(
                     interaction,
-                    content=f"ℹ️ **{norm_symbol}** zaten takip listenizde kayıtlı.",
+                    content=t(lang, "watchlist_exists", symbol=norm_symbol),
                     ephemeral=True,
                 )
 
         # --- /watchlist remove ---
-        @watchlist_group.command(name="remove", description="Takip listenizden bir sembolü kaldırır")
-        @app_commands.describe(symbol="Kaldırılacak sembol")
+        @watchlist_group.command(name="remove", description=text("cmd_watchlist_remove"))
+        @app_commands.describe(symbol=text("cmd_watchlist_remove_symbol"))
         @app_commands.autocomplete(symbol=symbol_autocomplete_handler)
         async def watchlist_remove(interaction: discord.Interaction, symbol: str):
             await safe_defer(interaction, ephemeral=True)
+            lang = interaction_language(interaction)
             norm_symbol, _ = classify_and_normalize(symbol)
             success = await self.engine.db.remove_from_watchlist(str(interaction.user.id), norm_symbol)
 
             if success:
-                await safe_followup_send(interaction, content=f"🗑 **{norm_symbol}** takip listenizden çıkarıldı.", ephemeral=True)
+                await safe_followup_send(interaction, content=t(lang, "watchlist_removed", symbol=norm_symbol), ephemeral=True)
             else:
-                await safe_followup_send(interaction, content=f"❌ **{norm_symbol}** takip listenizde bulunamadı.", ephemeral=True)
+                await safe_followup_send(interaction, content=t(lang, "watchlist_not_found", symbol=norm_symbol), ephemeral=True)
 
         # --- /help ---
-        @self.tree.command(name="help", description="Bot özellikleri, komutlar ve sembol kullanım rehberi")
+        @self.tree.command(name="help", description=text("cmd_help"))
         async def help_command(interaction: discord.Interaction):
             await safe_defer(interaction, ephemeral=True)
+            lang = interaction_language(interaction)
             embed = discord.Embed(
-                title="📖 TradingView & Market Alert Bot Rehberi",
-                description=(
-                    "Aşağıdaki açılır menüden ilgilendiğiniz kategoriyi seçerek detaylı bilgi edinebilirsiniz:\n\n"
-                    "• 🚀 **Genel Bakış & Hızlı Başlangıç**\n"
-                    "• 🎯 **Fiyat Alarmları (`/alert`)**\n"
-                    "• 💰 **Fiyat & Takip Listesi (`/price`, `/watchlist`)**\n"
-                    "• 📊 **Desteklenen Semboller & Örnekler**\n"
-                    "• 🔔 **TradingView Webhook Entegrasyonu**"
-                ),
+                title=t(lang, "help_title"),
+                description=t(lang, "help_description"),
                 color=0x00D26A,
             )
-            embed.set_footer(text="Bir kategori seçmek için aşağıdaki menüyü kullanın.")
-            view = HelpView()
+            embed.set_footer(text=t(lang, "help_footer"))
+            view = HelpView(lang)
             await safe_followup_send(interaction, embed=embed, view=view, ephemeral=True)
 
         # --- /stats ---
-        @self.tree.command(name="stats", description="Sistem durumu, gecikme süresi, aktif alarm sayıları ve istatistikler")
+        @self.tree.command(name="stats", description=text("cmd_stats"))
         async def stats_command(interaction: discord.Interaction):
             await safe_defer(interaction, ephemeral=False)
+            lang = interaction_language(interaction)
             db_stats = await self.engine.db.get_database_stats()
             uptime_seconds = int(time.time() - self.start_time)
             uptime_hours, rem = divmod(uptime_seconds, 3600)
@@ -1042,16 +990,20 @@ class DiscordAlertBot(commands.Bot):
             )
 
             embed = discord.Embed(
-                title="📊 Sistem ve Bot İstatistikleri",
+                title=t(lang, "stats_title"),
                 color=0x3399FF,
                 timestamp=datetime.now(),
             )
-            embed.add_field(name="🏓 Ağ Gecikmesi (Ping)", value=f"`{latency_ms} ms`", inline=True)
-            embed.add_field(name="⏱ Çalışma Süresi (Uptime)", value=f"`{uptime_hours}s {uptime_mins}d {uptime_secs}sn`", inline=True)
-            embed.add_field(name="🟢 Aktif Alarmlar", value=f"`{db_stats['active_alerts']}` adet", inline=True)
-            embed.add_field(name="⚡ Tetiklenmiş Alarmlar", value=f"`{db_stats['triggered_alerts']}` adet", inline=True)
-            embed.add_field(name="⭐ Takip Listesi Varlıkları", value=f"`{db_stats['watchlist_items']}` adet", inline=True)
-            embed.add_field(name="🌐 Piyasa Beslemesi", value="`Binance WS + Yahoo Poller`", inline=True)
+            embed.add_field(name=t(lang, "stats_ping"), value=f"`{latency_ms} ms`", inline=True)
+            embed.add_field(
+                name=t(lang, "stats_uptime"),
+                value=t(lang, "stats_uptime_value", hours=uptime_hours, minutes=uptime_mins, seconds=uptime_secs),
+                inline=True,
+            )
+            embed.add_field(name=t(lang, "stats_active"), value=t(lang, "stats_count", count=db_stats["active_alerts"]), inline=True)
+            embed.add_field(name=t(lang, "stats_triggered"), value=t(lang, "stats_count", count=db_stats["triggered_alerts"]), inline=True)
+            embed.add_field(name=t(lang, "stats_watchlist"), value=t(lang, "stats_count", count=db_stats["watchlist_items"]), inline=True)
+            embed.add_field(name=t(lang, "stats_feed"), value="`Binance WS + Yahoo Poller`", inline=True)
             embed.set_footer(text="Market Alert Engine")
 
             await safe_followup_send(interaction, embed=embed)
@@ -1066,7 +1018,8 @@ class DiscordAlertBot(commands.Bot):
             return False
 
         is_bullish = alert.direction == "ABOVE"
-        direction_label = "Yükseliş Kırılımı (ABOVE)" if is_bullish else "Düşüş Kırılımı (BELOW)"
+        lang = alert_language(alert, self.settings)
+        direction_label = t(lang, "direction_above" if is_bullish else "direction_below")
         color = 0x00FF88 if is_bullish else 0xFF3366
         icon = "🚀" if is_bullish else "⚠️"
         if alert.initial_price > 0 and math.isfinite(alert.initial_price):
@@ -1076,25 +1029,25 @@ class DiscordAlertBot(commands.Bot):
             pct_suffix = ""
 
         embed = discord.Embed(
-            title=_truncate_text(f"{icon} FİYAT ALARMI TETİKLENDİ: {alert.symbol}", MAX_EMBED_TITLE_LENGTH),
-            description=_truncate_text(f"> **{alert.symbol}** hedef fiyata ulaştı!{pct_suffix}", MAX_EMBED_DESCRIPTION_LENGTH),
+            title=_truncate_text(t(lang, "trigger_title", icon=icon, symbol=alert.symbol), MAX_EMBED_TITLE_LENGTH),
+            description=_truncate_text(t(lang, "trigger_description", symbol=alert.symbol, change=pct_suffix), MAX_EMBED_DESCRIPTION_LENGTH),
             color=color,
             timestamp=datetime.now(),
         )
-        embed.add_field(name="🎯 Hedef Fiyat", value=f"`{format_price(alert.target_price)}`", inline=True)
-        embed.add_field(name="⚡ Tetiklenme Fiyatı", value=f"`{format_price(current_price)}`", inline=True)
-        embed.add_field(name="💵 Başlangıç Fiyatı", value=f"`{format_price(alert.initial_price)}`", inline=True)
-        embed.add_field(name="📊 Hareket Yönü", value=f"`{direction_label}`", inline=False)
+        embed.add_field(name=t(lang, "target_price"), value=f"`{format_price(alert.target_price, lang)}`", inline=True)
+        embed.add_field(name=t(lang, "trigger_price"), value=f"`{format_price(current_price, lang)}`", inline=True)
+        embed.add_field(name=t(lang, "trigger_initial"), value=f"`{format_price(alert.initial_price, lang)}`", inline=True)
+        embed.add_field(name=t(lang, "trigger_direction"), value=f"`{direction_label}`", inline=False)
 
         if alert.note:
             embed.add_field(
-                name="📝 Hatırlatıcı Not",
+                name=t(lang, "trigger_note"),
                 value=_truncate_text(f"> {alert.note}", MAX_EMBED_FIELD_VALUE_LENGTH),
                 inline=False,
             )
 
-        embed.set_footer(text=f"Alarm ID: #{alert.id} • Market Alert Engine")
-        view = AlertActionView(self.engine, alert)
+        embed.set_footer(text=t(lang, "trigger_footer", id=alert.id))
+        view = AlertActionView(self.engine, alert, lang)
         content = f"<@{alert.user_id}>"
 
         # 1. If notify_dm is requested, attempt Direct Message dispatch first
@@ -1103,7 +1056,7 @@ class DiscordAlertBot(commands.Bot):
                 try:
                     user = self.get_user(int(alert.user_id)) or await self.fetch_user(int(alert.user_id))
                     if user:
-                        await user.send(content="🔔 **Fiyat Alarmınız Tetiklendi!**", embed=embed, view=view)
+                        await user.send(content=t(lang, "trigger_dm"), embed=embed, view=view)
                         logger.info("Successfully dispatched DM alert #%d to user %s", alert.id, alert.user_id)
                         return True
                 except (aiohttp.ClientError, asyncio.TimeoutError) as dm_net_err:

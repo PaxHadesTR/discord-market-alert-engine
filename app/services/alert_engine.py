@@ -5,6 +5,7 @@ import re
 from typing import Callable, Coroutine, List, Optional, Set, Tuple, Union
 from app.config import Settings
 from app.database.db import AlertDatabase, AlertRecord
+from app.i18n import LEGACY_LANGUAGE, t
 from app.market_data.feed import UnifiedPriceFeed
 from app.market_data.symbols import classify_and_normalize
 
@@ -16,23 +17,24 @@ AlertTriggerCallback = Callable[[AlertRecord, float], Coroutine[None, None, None
 def parse_target_price_input(
     target_input: Union[float, str],
     current_price: float,
+    lang: str = LEGACY_LANGUAGE,
 ) -> Tuple[Optional[float], Optional[str]]:
     """Parse numeric price or percentage offset (e.g., '+5%', '-3%', '150,5', '70k', '$65,000').
 
     Returns (calculated_target_price, auto_note_suffix) or (None, error_message).
     """
     if isinstance(target_input, bool):
-        return None, "Hedef fiyat 0'dan büyük geçerli bir sayı olmalıdır."
+        return None, t(lang, "target_not_number")
 
     if isinstance(target_input, (int, float)):
         val = float(target_input)
         if not math.isfinite(val) or val <= 0:
-            return None, "Hedef fiyat 0'dan büyük sonlu ve pozitif bir sayı olmalıdır."
+            return None, t(lang, "target_not_positive")
         return val, None
 
     clean = str(target_input).strip()
     if not clean:
-        return None, "Hedef fiyat boş bırakılamaz."
+        return None, t(lang, "target_empty")
 
     # Strip currency symbols
     for prefix in ("$", "€", "₺", "TL", "USD"):
@@ -46,15 +48,15 @@ def parse_target_price_input(
         try:
             pct = float(clean[:-1].strip().replace(",", "."))
             if not math.isfinite(pct):
-                return None, f"Geçersiz yüzde formatı: '{target_input}'. Örnek: +5% veya -3%"
+                return None, t(lang, "target_bad_percent", value=target_input)
             if pct == 0:
-                return None, "Yüzdesel hedef değişim %0 olamaz."
+                return None, t(lang, "target_zero_percent")
             calc = current_price * (1.0 + (pct / 100.0))
             if not math.isfinite(calc) or calc <= 0:
-                return None, "Hesaplanan hedef fiyat 0 veya altına düştü."
-            return calc, f"({pct:+g}% hedefi)"
+                return None, t(lang, "target_below_zero")
+            return calc, t(lang, "target_percent_note", percent=f"{pct:+g}")
         except ValueError:
-            return None, f"Geçersiz yüzde formatı: '{target_input}'. Örnek: +5% veya -3%"
+            return None, t(lang, "target_bad_percent", value=target_input)
 
     # Check for 'k' / 'm' suffixes: e.g. 70k -> 70000, 1.5m -> 1500000
     multiplier = 1.0
@@ -65,7 +67,7 @@ def parse_target_price_input(
         multiplier = 1000000.0
         clean = clean[:-1].strip()
 
-    invalid_format_msg = f"Geçersiz fiyat formatı: '{target_input}'. Örnekler: 70000, 150.5, +5%, -3%, 70k"
+    invalid_format_msg = t(lang, "target_bad_price", value=target_input)
     clean = clean.replace(" ", "")
     if not re.fullmatch(r"[+-]?(?:\d+(?:[.,]\d+)*|\.\d+|,\d+)", clean):
         return None, invalid_format_msg
@@ -101,7 +103,7 @@ def parse_target_price_input(
     try:
         val = float(clean) * multiplier
         if not math.isfinite(val) or val <= 0:
-            return None, "Hedef fiyat 0'dan büyük sonlu ve pozitif bir sayı olmalıdır."
+            return None, t(lang, "target_not_positive")
         return val, None
     except ValueError:
         return None, invalid_format_msg
@@ -323,6 +325,7 @@ class AutonomousAlertEngine:
         target_price: Union[float, str],
         note: Optional[str] = None,
         notify_dm: bool = False,
+        lang: str = LEGACY_LANGUAGE,
     ) -> Tuple[bool, str, Optional[AlertRecord]]:
         """Validate quotas, fetch current price, detect direction, and register alert."""
         # 1. Enforce global quota
@@ -330,7 +333,7 @@ class AutonomousAlertEngine:
         if total_active >= self.settings.MAX_ACTIVE_ALERTS:
             return (
                 False,
-                f"Sistem genel alarm kotası dolu! (Aktif: {total_active}/{self.settings.MAX_ACTIVE_ALERTS}). Lütfen eski alarmları temizleyin.",
+                t(lang, "create_quota_global", active=total_active, limit=self.settings.MAX_ACTIVE_ALERTS),
                 None,
             )
 
@@ -339,7 +342,7 @@ class AutonomousAlertEngine:
         if user_active >= self.settings.MAX_USER_ACTIVE_ALERTS:
             return (
                 False,
-                f"Kişisel aktif alarm limitinize ({user_active}/{self.settings.MAX_USER_ACTIVE_ALERTS}) ulaştınız! Lütfen `/alert list` veya `/alert clear` ile eski alarmları temizleyin.",
+                t(lang, "create_quota_user", active=user_active, limit=self.settings.MAX_USER_ACTIVE_ALERTS),
                 None,
             )
 
@@ -351,12 +354,12 @@ class AutonomousAlertEngine:
         if current_price is None or not math.isfinite(current_price) or current_price <= 0:
             return (
                 False,
-                f"**{symbol}** sembolü için anlık fiyat alınamadı. Lütfen sembol adını kontrol edin (örn: BTCUSDT, THYAO, USDTRY, GOLD, NASDAQ).",
+                t(lang, "create_no_price", symbol=symbol),
                 None,
             )
 
         # 5. Parse target price (number or percentage distance)
-        calc_target, note_suffix = parse_target_price_input(target_price, current_price)
+        calc_target, note_suffix = parse_target_price_input(target_price, current_price, lang=lang)
         if calc_target is None:
             return False, f"❌ {note_suffix}", None
 
@@ -373,7 +376,7 @@ class AutonomousAlertEngine:
         else:
             return (
                 False,
-                f"Hedef fiyat (${calc_target:,.4f}) şu anki piyasa fiyatına (${current_price:,.4f}) zaten eşit!",
+                t(lang, "create_already_there", target=f"{calc_target:,.4f}", current=f"{current_price:,.4f}"),
                 None,
             )
 
@@ -383,7 +386,7 @@ class AutonomousAlertEngine:
             if total_active >= self.settings.MAX_ACTIVE_ALERTS:
                 return (
                     False,
-                    f"Sistem genel alarm kotası dolu! (Aktif: {total_active}/{self.settings.MAX_ACTIVE_ALERTS}). Lütfen eski alarmları temizleyin.",
+                    t(lang, "create_quota_global", active=total_active, limit=self.settings.MAX_ACTIVE_ALERTS),
                     None,
                 )
 
@@ -391,7 +394,7 @@ class AutonomousAlertEngine:
             if user_active >= self.settings.MAX_USER_ACTIVE_ALERTS:
                 return (
                     False,
-                    f"Kişisel aktif alarm limitinize ({user_active}/{self.settings.MAX_USER_ACTIVE_ALERTS}) ulaştınız! Lütfen `/alert list` veya `/alert clear` ile eski alarmları temizleyin.",
+                    t(lang, "create_quota_user", active=user_active, limit=self.settings.MAX_USER_ACTIVE_ALERTS),
                     None,
                 )
 
@@ -407,10 +410,11 @@ class AutonomousAlertEngine:
                 direction=direction,
                 note=final_note,
                 notify_dm=notify_dm,
+                lang=lang,
             )
 
         record = await self.db.get_alert_by_id(alert_id)
-        return True, "Alarm başarıyla oluşturuldu.", record
+        return True, t(lang, "create_ok"), record
 
     async def start(self) -> None:
         """Start database, price feed, and expiration cleaner."""

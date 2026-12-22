@@ -4,6 +4,7 @@ import math
 from typing import Any, Dict, List, Optional
 import aiohttp
 import httpx
+from app.i18n import ENGLISH, t
 from app.models.alert import AlertPayload
 from app.providers.base import BaseNotificationProvider
 
@@ -279,9 +280,10 @@ class DiscordWebhookProvider(BaseNotificationProvider):
 class DiscordBotNotificationProvider(BaseNotificationProvider):
     """Dispatches TradingView alerts directly to a Discord channel using the active Discord Bot client."""
 
-    def __init__(self, bot: Any, channel_id: int):
+    def __init__(self, bot: Any, channel_id: int, lang: str = ENGLISH):
         self.bot = bot
         self.channel_id = channel_id
+        self.lang = lang
 
     async def send(self, alert: AlertPayload) -> bool:
         if not self.bot or not self.channel_id:
@@ -310,11 +312,11 @@ class DiscordBotNotificationProvider(BaseNotificationProvider):
             if alert.price is not None:
                 price_str = _format_discord_price(alert.price)
                 if price_str is not None:
-                    raw_fields.append({"name": "💵 Fiyat", "value": _wrap_code_value(price_str), "inline": True})
+                    raw_fields.append({"name": t(self.lang, "webhook_price"), "value": _wrap_code_value(price_str), "inline": True})
             if alert.strategy:
-                raw_fields.append({"name": "🎯 Strateji", "value": _wrap_code_value(alert.strategy), "inline": True})
+                raw_fields.append({"name": t(self.lang, "webhook_strategy"), "value": _wrap_code_value(alert.strategy), "inline": True})
             if alert.timeframe:
-                raw_fields.append({"name": "⏱ Zaman Dilimi", "value": _wrap_code_value(alert.timeframe), "inline": True})
+                raw_fields.append({"name": t(self.lang, "webhook_timeframe"), "value": _wrap_code_value(alert.timeframe), "inline": True})
 
             if alert.extra_data:
                 for k, v in list(alert.extra_data.items())[:5]:

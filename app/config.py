@@ -1,5 +1,5 @@
 from functools import lru_cache
-from typing import Any, List, Optional
+from typing import Any, List, Literal, Optional
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     DISCORD_WEBHOOK_URL: Optional[str] = None
     DISCORD_BOT_USERNAME: str = "Market Alert"
     DISCORD_AVATAR_URL: Optional[str] = None
+
+    # Bot language: "auto" follows each user's Discord language (Turkish or English), "tr"/"en" fixes one for everyone
+    BOT_LANGUAGE: Literal["auto", "tr", "en"] = "auto"
 
     # Discord Bot Configuration (for interactive Slash Commands and autonomous alerts)
     DISCORD_BOT_TOKEN: Optional[str] = None
@@ -58,6 +61,14 @@ class Settings(BaseSettings):
             return None
         if isinstance(value, str) and not value.strip():
             return None
+        return value
+
+    @field_validator("BOT_LANGUAGE", mode="before")
+    @classmethod
+    def _normalize_bot_language(cls, value: Any) -> Any:
+        """Accept any letter case and treat a blank value as 'auto'."""
+        if isinstance(value, str):
+            return value.strip().lower() or "auto"
         return value
 
     @property
