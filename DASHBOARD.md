@@ -35,7 +35,7 @@
 - [x] Comprehensive documentation (`README.md`, `.env.example`, `DASHBOARD.md`, `DECISIONS.md`, `ASSUMPTIONS.md`)
 - [x] Open-source release prep: English/Turkish READMEs, disclaimer, neutral branding, CONTRIBUTING/SECURITY, issue forms, opt-in `proxy` compose profile
 - [x] `v1.0.0` public release
-- [x] Turkish and English bot messages following each user's Discord language, with a `BOT_LANGUAGE` override (`app/i18n.py`)
+- [x] `v1.1.0`: Turkish and English bot messages following each user's Discord language, with a `BOT_LANGUAGE` override (`app/i18n.py`)
 
 ### Planned
 - [ ] Screenshots / GIFs in `docs/images/`
